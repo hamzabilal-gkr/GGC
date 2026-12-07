@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest, setAuthToken } from './lib/api.ts';
-import { STATIC_PUBLIC_BOOTSTRAP } from './data/staticFallback.ts';
+import { STATIC_PUBLIC_BOOTSTRAP } from './lib/staticFallback.ts';
 import { Header, type AppRoute } from './components/Header.tsx';
 import { Footer } from './components/Footer.tsx';
 import {
