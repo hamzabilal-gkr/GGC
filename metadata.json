@@ -1,0 +1,8 @@
+{
+  "name": "Government Graduate College Ghakhar Mandi — BSCS Portal",
+  "description": "Official college website and private BS Computer Science academic portal for Government Graduate College Ghakhar Mandi, affiliated with the University of Gujrat (UOG).",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
