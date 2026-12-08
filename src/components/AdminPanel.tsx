@@ -396,13 +396,20 @@ export function AdminPanel({
             </form>
           )}
 
-          <div className="pt-3 border-t border-[#EAF2EC] text-center">
+          <div className="pt-3 border-t border-[#EAF2EC] flex items-center justify-between text-xs">
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="font-semibold text-[#174D32] hover:underline"
+            >
+              ← Back to Home
+            </button>
             <button
               type="button"
               onClick={() => onNavigate('portal')}
-              className="text-xs font-semibold text-[#174D32] hover:underline"
+              className="font-semibold text-[#174D32] hover:underline"
             >
-              ← Back to BSCS Student Portal
+              Student Portal →
             </button>
           </div>
         </div>
@@ -790,6 +797,13 @@ export function AdminPanel({
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="px-3.5 py-2 rounded-md border border-[#D3E0D6] text-[#174D32] hover:bg-[#EAF2EC] text-xs font-semibold"
+          >
+            Home
+          </button>
           <button
             type="button"
             onClick={() => onNavigate('portal')}

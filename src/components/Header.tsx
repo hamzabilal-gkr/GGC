@@ -1,5 +1,3 @@
-import { useState } from 'react';
-import { Menu, X } from 'lucide-react';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 
 export type AppRoute =
@@ -16,11 +14,8 @@ interface HeaderProps {
 }
 
 export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps) {
-  const [mobileOpen, setMobileOpen] = useState(false);
-
   const go = (route: AppRoute) => {
     onNavigate(route);
-    setMobileOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -41,7 +36,7 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
           className="flex items-center gap-3 text-left whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174D32] rounded"
         >
           <CollegeEmblem imageUrl={emblemImageUrl} size={36} />
-          <span className="font-serif text-base sm:text-lg font-bold tracking-tight text-[#174D32] whitespace-nowrap shrink-0">
+          <span className="text-base sm:text-lg font-bold tracking-tight text-[#174D32] whitespace-nowrap shrink-0">
             GGC Ghakhar Mandi
           </span>
         </button>
@@ -64,7 +59,7 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
           </button>
         </nav>
 
-        {/* Zone 3: 1 Primary CTA Action + Mobile Toggle */}
+        {/* Zone 3: Primary CTA Action + College Facebook Logo */}
         <div className="flex items-center gap-3 shrink-0">
           <button
             type="button"
@@ -74,41 +69,24 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
             Student Portal
           </button>
 
-          <button
-            type="button"
-            onClick={() => setMobileOpen((v) => !v)}
-            aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="lg:hidden inline-flex items-center justify-center w-11 h-11 rounded-md border border-[#D3E0D6] text-[#174D32] hover:bg-[#EAF2EC]"
+          <a
+            href="https://www.facebook.com/profile.php?id=61565505551279"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="Government Graduate College Ghakhar Mandi Facebook Page"
+            title="Facebook"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#1877F2] hover:bg-[#166FE5] text-white transition-colors duration-150 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1877F2]"
           >
-            {mobileOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
-          </button>
+            <svg
+              viewBox="0 0 24 24"
+              className="w-5 h-5 fill-current"
+              aria-hidden="true"
+            >
+              <path d="M13.5 22v-8.25h2.77l.41-3.22H13.5V8.48c0-.93.26-1.57 1.6-1.57h1.71V4.03c-.3-.04-1.31-.13-2.49-.13-2.46 0-4.15 1.5-4.15 4.26v2.37H7.38v3.22h2.79V22h3.33z" />
+            </svg>
+          </a>
         </div>
       </div>
-
-      {/* Mobile Navigation Drawer */}
-      {mobileOpen && (
-        <div className="lg:hidden bg-white border-t border-[#D3E0D6] px-4 py-3 space-y-1">
-          {(
-            [
-              ['home', 'Home'],
-              ['about', 'About College'],
-            ] as [AppRoute, string][]
-          ).map(([route, label]) => (
-            <button
-              key={route}
-              type="button"
-              onClick={() => go(route)}
-              className={`w-full text-left px-3 py-2.5 rounded-md text-sm font-medium ${
-                currentRoute === route
-                  ? 'bg-[#EAF2EC] text-[#174D32] font-semibold'
-                  : 'text-[#17281F] hover:bg-[#F8F7F0]'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-      )}
     </header>
   );
 }

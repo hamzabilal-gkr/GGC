@@ -143,8 +143,8 @@ export default function App() {
             onNavigate={navigate}
           />
         )}
-        {route === 'about' && <AboutPage siteContent={siteContent} />}
-        {route === 'notices' && <NoticeBoardPage notices={publicNotices} />}
+        {route === 'about' && <AboutPage siteContent={siteContent} onNavigate={navigate} />}
+        {route === 'notices' && <NoticeBoardPage notices={publicNotices} onNavigate={navigate} />}
         {route === 'portal' && (
           <StudentPortal
             emblemImageUrl={siteContent.emblemImageUrl}

@@ -250,7 +250,13 @@ export function StudentPortal({
           </form>
 
           <div className="pt-4 border-t border-[#EAF2EC] flex items-center justify-between text-xs text-[#4C6858]">
-            <span>Website Owner?</span>
+            <button
+              type="button"
+              onClick={() => onNavigate('home')}
+              className="font-semibold text-[#174D32] hover:underline"
+            >
+              ← Back to Home
+            </button>
             <button
               type="button"
               onClick={() => onNavigate('admin')}
@@ -351,6 +357,13 @@ export function StudentPortal({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => onNavigate('home')}
+            className="px-3.5 py-2 rounded-md border border-[#D3E0D6] text-[#174D32] hover:bg-[#EAF2EC] text-xs font-semibold whitespace-nowrap"
+          >
+            Home
+          </button>
           {user?.role === 'admin' && (
             <button
               type="button"
