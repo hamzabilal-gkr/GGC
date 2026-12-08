@@ -2096,80 +2096,9 @@ export function AdminPanel({
                     Edit College Content & Official Verification
                   </h2>
                   <p className="text-xs text-[#4C6858]">
-                    Replace editable placeholders with verified college details, upload the official
-                    prospectus emblem, or upload the Principal&apos;s photograph.
+                    Replace editable placeholders with verified college details or upload the official
+                    prospectus emblem.
                   </p>
-                </div>
-
-                {/* Principal Section */}
-                <div className="space-y-3 border-b border-[#EAF2EC] pb-5">
-                  <h3 className="font-serif text-base font-bold text-[#174D32]">
-                    Principal&apos;s Message & Photograph
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      value={contentDraft.principalName}
-                      onChange={(e) =>
-                        setContentDraft({ ...contentDraft, principalName: e.target.value })
-                      }
-                      placeholder="Principal's Official Name"
-                      className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
-                    />
-                    <input
-                      type="text"
-                      value={contentDraft.principalDesignation}
-                      onChange={(e) =>
-                        setContentDraft({ ...contentDraft, principalDesignation: e.target.value })
-                      }
-                      placeholder="Designation"
-                      className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
-                    />
-                    <textarea
-                      rows={3}
-                      value={contentDraft.principalMessage}
-                      onChange={(e) =>
-                        setContentDraft({ ...contentDraft, principalMessage: e.target.value })
-                      }
-                      className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
-                    />
-                    <div>
-                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                        Upload Official Principal Photo (PNG/JPG/WEBP)
-                      </label>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => void handleUploadSiteImage(e, 'principalPhotoUrl')}
-                        className="text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                        Upload Official Prospectus Emblem (PNG/JPG/WEBP)
-                      </label>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => void handleUploadSiteImage(e, 'emblemImageUrl')}
-                        className="text-xs"
-                      />
-                    </div>
-                  </div>
-                  <label className="inline-flex items-center gap-2 text-xs text-[#2D4437]">
-                    <input
-                      type="checkbox"
-                      checked={contentDraft.principalVerified}
-                      onChange={(e) =>
-                        setContentDraft({
-                          ...contentDraft,
-                          principalVerified: e.target.checked,
-                        })
-                      }
-                      className="accent-[#174D32]"
-                    />
-                    <span>Mark Principal&apos;s name & message as officially verified</span>
-                  </label>
                 </div>
 
                 {/* Contact & College Profile */}
@@ -2214,6 +2143,17 @@ export function AdminPanel({
                       placeholder="College History"
                       className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                     />
+                    <div className="sm:col-span-2">
+                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
+                        Upload Official Prospectus Emblem (PNG/JPG/WEBP)
+                      </label>
+                      <input
+                        type="file"
+                        accept="image/png,image/jpeg,image/webp"
+                        onChange={(e) => void handleUploadSiteImage(e, 'emblemImageUrl')}
+                        className="text-xs"
+                      />
+                    </div>
                   </div>
                   <label className="inline-flex items-center gap-2 text-xs text-[#2D4437]">
                     <input
@@ -2229,125 +2169,6 @@ export function AdminPanel({
                     />
                     <span>Telephone number officially verified</span>
                   </label>
-                </div>
-
-                {/* Admissions & Rules */}
-                <div className="space-y-4">
-                  <h3 className="font-serif text-base font-bold text-[#174D32]">
-                    Admissions & Rules Placeholders
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">
-                        Admission Schedule
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={contentDraft.admissions.schedule}
-                        onChange={(e) =>
-                          setContentDraft({
-                            ...contentDraft,
-                            admissions: {
-                              ...contentDraft.admissions,
-                              schedule: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-2 text-xs border border-[#D3E0D6] rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">Fee Structure</label>
-                      <textarea
-                        rows={2}
-                        value={contentDraft.admissions.feeStructure}
-                        onChange={(e) =>
-                          setContentDraft({
-                            ...contentDraft,
-                            admissions: {
-                              ...contentDraft.admissions,
-                              feeStructure: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-2 text-xs border border-[#D3E0D6] rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">
-                        Eligibility Criteria
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={contentDraft.admissions.eligibility}
-                        onChange={(e) =>
-                          setContentDraft({
-                            ...contentDraft,
-                            admissions: {
-                              ...contentDraft.admissions,
-                              eligibility: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-2 text-xs border border-[#D3E0D6] rounded-md"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-semibold mb-1">
-                        Attendance Rules
-                      </label>
-                      <textarea
-                        rows={2}
-                        value={contentDraft.rules.attendance}
-                        onChange={(e) =>
-                          setContentDraft({
-                            ...contentDraft,
-                            rules: {
-                              ...contentDraft.rules,
-                              attendance: e.target.value,
-                            },
-                          })
-                        }
-                        className="w-full px-3 py-2 text-xs border border-[#D3E0D6] rounded-md"
-                      />
-                    </div>
-                  </div>
-                  <div className="flex flex-wrap gap-5 text-xs">
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={contentDraft.admissions.verified}
-                        onChange={(e) =>
-                          setContentDraft({
-                            ...contentDraft,
-                            admissions: {
-                              ...contentDraft.admissions,
-                              verified: e.target.checked,
-                            },
-                          })
-                        }
-                        className="accent-[#174D32]"
-                      />
-                      <span>Admissions Information Verified</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={contentDraft.rules.verified}
-                        onChange={(e) =>
-                          setContentDraft({
-                            ...contentDraft,
-                            rules: {
-                              ...contentDraft.rules,
-                              verified: e.target.checked,
-                            },
-                          })
-                        }
-                        className="accent-[#174D32]"
-                      />
-                      <span>Rules & Regulations Verified</span>
-                    </label>
-                  </div>
                 </div>
 
                 <button

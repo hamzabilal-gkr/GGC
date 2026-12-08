@@ -5,12 +5,8 @@ import { Header, type AppRoute } from './components/Header.tsx';
 import { Footer } from './components/Footer.tsx';
 import {
   AboutPage,
-  AdmissionsPage,
-  ContactPage,
   HomePage,
   NoticeBoardPage,
-  ProgramsPage,
-  RulesPage,
 } from './components/PublicPages.tsx';
 import { StudentPortal } from './components/StudentPortal.tsx';
 import { AdminPanel } from './components/AdminPanel.tsx';
@@ -25,11 +21,7 @@ function routeFromHash(): AppRoute {
   const valid: AppRoute[] = [
     'home',
     'about',
-    'programs',
-    'admissions',
-    'rules',
     'notices',
-    'contact',
     'portal',
     'admin',
   ];
@@ -134,7 +126,7 @@ export default function App() {
     );
   }
 
-  const { siteContent, semesters, subjects, publicNotices } = publicData;
+  const { siteContent, publicNotices } = publicData;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F8F7F0] text-[#17281F]">
@@ -148,24 +140,11 @@ export default function App() {
         {route === 'home' && (
           <HomePage
             siteContent={siteContent}
-            semesters={semesters}
-            subjects={subjects}
-            notices={publicNotices}
             onNavigate={navigate}
           />
         )}
         {route === 'about' && <AboutPage siteContent={siteContent} />}
-        {route === 'programs' && (
-          <ProgramsPage
-            semesters={semesters}
-            subjects={subjects}
-            onNavigate={navigate}
-          />
-        )}
-        {route === 'admissions' && <AdmissionsPage siteContent={siteContent} />}
-        {route === 'rules' && <RulesPage siteContent={siteContent} />}
         {route === 'notices' && <NoticeBoardPage notices={publicNotices} />}
-        {route === 'contact' && <ContactPage siteContent={siteContent} />}
         {route === 'portal' && (
           <StudentPortal
             emblemImageUrl={siteContent.emblemImageUrl}

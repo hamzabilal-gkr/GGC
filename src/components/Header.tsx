@@ -1,15 +1,11 @@
 import { useState } from 'react';
-import { ChevronDown, Menu, X } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 
 export type AppRoute =
   | 'home'
   | 'about'
-  | 'programs'
-  | 'admissions'
-  | 'rules'
   | 'notices'
-  | 'contact'
   | 'portal'
   | 'admin';
 
@@ -21,12 +17,10 @@ interface HeaderProps {
 
 export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [campusMenuOpen, setCampusMenuOpen] = useState(false);
 
   const go = (route: AppRoute) => {
     onNavigate(route);
     setMobileOpen(false);
-    setCampusMenuOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -36,9 +30,6 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
         ? 'text-[#174D32] border-[#174D32]'
         : 'text-[#2D4437] border-transparent hover:text-[#174D32] hover:border-[#236641]/40'
     }`;
-
-  const isCampusSubRoute =
-    currentRoute === 'rules' || currentRoute === 'contact';
 
   return (
     <header className="sticky top-0 z-40 bg-white/95 backdrop-blur-sm border-b border-[#D3E0D6]">
@@ -55,7 +46,7 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
           </span>
         </button>
 
-        {/* Zone 2: 5 Concise Single-Line Navigation Links */}
+        {/* Zone 2: Concise Single-Line Navigation Links */}
         <nav className="hidden lg:flex items-center gap-7" aria-label="Primary Navigation">
           <button
             type="button"
@@ -71,60 +62,6 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
           >
             About
           </button>
-          <button
-            type="button"
-            onClick={() => go('programs')}
-            className={navLinkClass(currentRoute === 'programs')}
-          >
-            Programs
-          </button>
-          <button
-            type="button"
-            onClick={() => go('admissions')}
-            className={navLinkClass(currentRoute === 'admissions')}
-          >
-            Admissions
-          </button>
-          <button
-            type="button"
-            onClick={() => go('notices')}
-            className={navLinkClass(currentRoute === 'notices')}
-          >
-            Notices
-          </button>
-
-          <div
-            className="relative"
-            onMouseLeave={() => setCampusMenuOpen(false)}
-          >
-            <button
-              type="button"
-              onClick={() => setCampusMenuOpen((v) => !v)}
-              className={`inline-flex items-center gap-1 ${navLinkClass(isCampusSubRoute)}`}
-              aria-expanded={campusMenuOpen}
-            >
-              <span>Campus</span>
-              <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
-            {campusMenuOpen && (
-              <div className="absolute right-0 mt-2 w-52 bg-white border border-[#D3E0D6] rounded-md shadow-sm py-1.5 z-50">
-                <button
-                  type="button"
-                  onClick={() => go('rules')}
-                  className="w-full text-left px-4 py-2 text-sm text-[#17281F] hover:bg-[#EAF2EC] hover:text-[#174D32] transition-colors"
-                >
-                  Rules & Regulations
-                </button>
-                <button
-                  type="button"
-                  onClick={() => go('contact')}
-                  className="w-full text-left px-4 py-2 text-sm text-[#17281F] hover:bg-[#EAF2EC] hover:text-[#174D32] transition-colors"
-                >
-                  Contact & Location
-                </button>
-              </div>
-            )}
-          </div>
         </nav>
 
         {/* Zone 3: 1 Primary CTA Action + Mobile Toggle */}
@@ -150,16 +87,11 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="lg:hidden bg-white border-t border-[#D3E0D6] px-4 py-4 space-y-1">
+        <div className="lg:hidden bg-white border-t border-[#D3E0D6] px-4 py-3 space-y-1">
           {(
             [
               ['home', 'Home'],
               ['about', 'About College'],
-              ['programs', 'Academic Programs (BSCS)'],
-              ['admissions', 'Admissions'],
-              ['rules', 'Rules & Regulations'],
-              ['notices', 'Notice Board'],
-              ['contact', 'Contact'],
             ] as [AppRoute, string][]
           ).map(([route, label]) => (
             <button
@@ -175,22 +107,6 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
               {label}
             </button>
           ))}
-          <div className="pt-3 mt-2 border-t border-[#D3E0D6] flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => go('portal')}
-              className="w-full py-2.5 px-4 rounded-md bg-[#174D32] text-white text-sm font-semibold text-center"
-            >
-              BSCS Student Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => go('admin')}
-              className="w-full py-2.5 px-4 rounded-md border border-[#174D32] text-[#174D32] text-sm font-semibold text-center"
-            >
-              Owner Admin Panel
-            </button>
-          </div>
         </div>
       )}
     </header>

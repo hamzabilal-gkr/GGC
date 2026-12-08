@@ -50,42 +50,32 @@ export function Footer({ siteContent, onNavigate }: FooterProps) {
               <button type="button" onClick={() => go('about')} className="text-left hover:text-white">
                 About College
               </button>
-              <button type="button" onClick={() => go('programs')} className="text-left hover:text-white">
-                Academic Programs
-              </button>
-              <button type="button" onClick={() => go('admissions')} className="text-left hover:text-white">
-                Admissions
-              </button>
-              <button type="button" onClick={() => go('rules')} className="text-left hover:text-white">
-                Rules & Regulations
-              </button>
               <button type="button" onClick={() => go('notices')} className="text-left hover:text-white">
                 Notice Board
-              </button>
-              <button type="button" onClick={() => go('contact')} className="text-left hover:text-white">
-                Contact
               </button>
             </div>
           </div>
 
-          <div className="md:col-span-3 space-y-3">
+          <div className="md:col-span-3">
             <h3 className="font-serif text-sm font-semibold text-white mb-4">
               Academic Portals
             </h3>
-            <button
-              type="button"
-              onClick={() => go('portal')}
-              className="w-full py-2.5 px-4 rounded-md bg-white text-[#174D32] hover:bg-[#EAF2EC] text-sm font-semibold text-center transition-colors"
-            >
-              BSCS Student Portal
-            </button>
-            <button
-              type="button"
-              onClick={() => go('admin')}
-              className="w-full py-2.5 px-4 rounded-md border border-[#8CB79D] text-white hover:bg-[#236641] text-sm font-medium text-center transition-colors"
-            >
-              Owner Admin Login
-            </button>
+            <div className="flex flex-col items-start gap-2.5 text-sm text-[#E4EFE8]">
+              <button
+                type="button"
+                onClick={() => go('portal')}
+                className="text-left hover:text-white underline-offset-4 hover:underline transition-colors"
+              >
+                BSCS Student Portal
+              </button>
+              <button
+                type="button"
+                onClick={() => go('admin')}
+                className="text-left hover:text-white underline-offset-4 hover:underline transition-colors"
+              >
+                Owner Admin Login
+              </button>
+            </div>
           </div>
         </div>
 
