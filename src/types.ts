@@ -110,7 +110,7 @@ export interface StudentAdminRecord extends StudentPublicProfile {
 export interface AttendanceRecord {
   id: string;
   studentId: string;
-  subjectId: string;
+  subjectId?: string;
   semesterNumber: number;
   totalClasses: number;
   presentClasses: number;

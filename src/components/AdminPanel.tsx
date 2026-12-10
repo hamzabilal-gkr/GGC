@@ -117,7 +117,6 @@ export function AdminPanel({
 
   // Attendance form state
   const [attStudentId, setAttStudentId] = useState('');
-  const [attSubjectId, setAttSubjectId] = useState('');
   const [attTotal, setAttTotal] = useState(20);
   const [attPresent, setAttPresent] = useState(18);
 
@@ -189,7 +188,6 @@ export function AdminPanel({
       setContentDraft(payload.siteContent);
       if (payload.subjects.length > 0) {
         const firstSubId = payload.subjects[0].id;
-        setAttSubjectId((prev) => prev || firstSubId);
         setMkSubjectId((prev) => prev || firstSubId);
         setAssSubjectId((prev) => prev || firstSubId);
         setPresSubjectId((prev) => prev || firstSubId);
@@ -284,9 +282,6 @@ export function AdminPanel({
         <div className="max-w-md w-full bg-white border border-[#D3E0D6] rounded-md p-6 sm:p-8 space-y-6">
           <div className="flex flex-col items-center text-center space-y-2.5">
             <CollegeEmblem imageUrl={emblemImageUrl} size={56} />
-            <p className="text-xs font-semibold tracking-wider uppercase text-[#A66F52]">
-              Website Owner Administration
-            </p>
             <h1 className="font-serif text-2xl font-bold text-[#174D32]">
               {!hasAdmin && !adminEnvConfigured
                 ? 'Single Owner Setup'
@@ -561,12 +556,11 @@ export function AdminPanel({
         method: 'POST',
         body: JSON.stringify({
           studentId: attStudentId,
-          subjectId: attSubjectId,
           totalClasses: attTotal,
           presentClasses: attPresent,
         }),
       });
-      flashSuccess('Attendance record saved.');
+      flashSuccess('Overall attendance record saved.');
       await loadDashboard();
     } catch (err) {
       flashError(err);
@@ -1300,7 +1294,7 @@ export function AdminPanel({
                   className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4"
                 >
                   <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    Record or Update Student Attendance
+                    Record or Update Overall Student Attendance
                   </h2>
                   {data.students.length === 0 ? (
                     <p className="text-sm text-[#4C6858]">
@@ -1308,7 +1302,7 @@ export function AdminPanel({
                     </p>
                   ) : (
                     <>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <select
                           required
                           value={attStudentId}
@@ -1321,18 +1315,6 @@ export function AdminPanel({
                             </option>
                           ))}
                         </select>
-                        <select
-                          required
-                          value={attSubjectId}
-                          onChange={(e) => setAttSubjectId(e.target.value)}
-                          className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
-                        >
-                          {data.subjects.map((sub) => (
-                            <option key={sub.id} value={sub.id}>
-                              {sub.code} — {sub.name}
-                            </option>
-                          ))}
-                        </select>
                         <div>
                           <label className="block text-[11px] text-[#4C6858] mb-0.5">
                             Total Classes
@@ -1340,7 +1322,7 @@ export function AdminPanel({
                           <input
                             type="number"
                             min={0}
-                            max={500}
+                            max={1000}
                             required
                             value={attTotal}
                             onChange={(e) => setAttTotal(Number(e.target.value))}
@@ -1382,7 +1364,6 @@ export function AdminPanel({
                     <div className="divide-y divide-[#EAF2EC] text-sm">
                       {data.attendance.map((att) => {
                         const st = data.students.find((s) => s.id === att.studentId);
-                        const sub = data.subjects.find((s) => s.id === att.subjectId);
                         const pct =
                           att.totalClasses > 0
                             ? Math.round((att.presentClasses / att.totalClasses) * 1000) / 10
@@ -1394,7 +1375,7 @@ export function AdminPanel({
                                 {st ? `${st.rollNumber} — ${st.fullName}` : att.studentId}
                               </span>
                               <span className="text-xs text-[#4C6858] ml-2">
-                                ({sub ? sub.code : att.subjectId})
+                                (Overall · Semester 0{att.semesterNumber})
                               </span>
                             </div>
                             <div className="flex items-center gap-4 font-mono text-xs tabular-nums">

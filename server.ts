@@ -884,44 +884,39 @@ async function startServer() {
       return;
     }
     db.subjects = db.subjects.filter((s) => s.id !== id);
-    db.attendance = db.attendance.filter((a) => a.subjectId !== id);
     db.marks = db.marks.filter((m) => m.subjectId !== id);
     appendAuditLog(db, req.user!, 'DELETE_SUBJECT', 'Subject', `Deleted ${subject.code} — ${subject.name}`);
     saveDb(db);
     res.json({ ok: true });
   });
 
-  // --- ATTENDANCE UPSERT & DELETE ---
+  // --- ATTENDANCE UPSERT & DELETE (OVERALL STUDENT RECORD) ---
   app.post('/api/admin/attendance', requireAdminAuth, (req: AuthenticatedRequest, res: Response) => {
     const db = getDb();
     const studentId = sanitizeString(req.body?.studentId, 80);
-    const subjectId = sanitizeString(req.body?.subjectId, 80);
     const student = db.students.find((s) => s.id === studentId);
-    const subject = db.subjects.find((s) => s.id === subjectId);
-    if (!student || !subject) {
-      res.status(400).json({ error: 'Valid student and subject are required.' });
+    if (!student) {
+      res.status(400).json({ error: 'A valid student is required.' });
       return;
     }
 
-    const totalClasses = sanitizeNumber(req.body?.totalClasses, 0, 500, 0);
+    const totalClasses = sanitizeNumber(req.body?.totalClasses, 0, 1000, 0);
     const presentClasses = sanitizeNumber(req.body?.presentClasses, 0, totalClasses, 0);
     const absentClasses = Math.max(0, totalClasses - presentClasses);
 
-    let record = db.attendance.find(
-      (a) => a.studentId === studentId && a.subjectId === subjectId,
-    );
+    let record = db.attendance.find((a) => a.studentId === studentId);
     if (record) {
+      record.subjectId = undefined;
       record.totalClasses = totalClasses;
       record.presentClasses = presentClasses;
       record.absentClasses = absentClasses;
-      record.semesterNumber = subject.semesterNumber;
+      record.semesterNumber = student.semesterNumber;
       record.updatedAt = new Date().toISOString();
     } else {
       record = {
         id: crypto.randomUUID(),
         studentId,
-        subjectId,
-        semesterNumber: subject.semesterNumber,
+        semesterNumber: student.semesterNumber,
         totalClasses,
         presentClasses,
         absentClasses,
@@ -935,7 +930,7 @@ async function startServer() {
       req.user!,
       'UPSERT_ATTENDANCE',
       'Attendance',
-      `${student.rollNumber} in ${subject.code}: ${presentClasses}/${totalClasses} classes present`,
+      `${student.rollNumber} overall attendance: ${presentClasses}/${totalClasses} classes present`,
     );
     saveDb(db);
     res.json({ record });

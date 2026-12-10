@@ -1,13 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
-  BookOpen,
   Calendar,
   CheckCircle2,
   ClipboardList,
   Download,
   FileText,
-  Layers,
   Lock,
   LogOut,
   Megaphone,
@@ -40,8 +38,7 @@ type PortalTab =
   | 'assignments'
   | 'presentations'
   | 'materials'
-  | 'announcements'
-  | 'semesters';
+  | 'announcements';
 
 interface StudentPortalProps {
   emblemImageUrl?: string;
@@ -173,9 +170,6 @@ export function StudentPortal({
           <div className="flex flex-col items-center text-center space-y-3">
             <CollegeEmblem imageUrl={emblemImageUrl} size={60} />
             <div>
-              <p className="text-xs font-semibold tracking-wider uppercase text-[#A66F52]">
-                Private Academic Portal
-              </p>
               <h1 className="font-serif text-2xl font-bold text-[#174D32] mt-1">
                 BSCS Student Portal Login
               </h1>
@@ -278,7 +272,6 @@ export function StudentPortal({
     { id: 'presentations', label: 'Presentations', icon: Presentation },
     { id: 'materials', label: 'Study Materials', icon: FileText },
     { id: 'announcements', label: 'Class Announcements', icon: Megaphone },
-    { id: 'semesters', label: 'Semester Information', icon: Layers },
   ];
 
   const getSubjectLabel = (subjectId: string) => {
@@ -316,9 +309,6 @@ export function StudentPortal({
       ? personalMarks
       : dashboard?.consentedMarks || [];
 
-  const filteredAttendance = displayedAttendance.filter(
-    (a) => subjectFilter === 'all' || a.subjectId === subjectFilter,
-  );
   const filteredMarks = displayedMarks.filter(
     (m) => subjectFilter === 'all' || m.subjectId === subjectFilter,
   );
@@ -420,27 +410,11 @@ export function StudentPortal({
           {/* Main Portal Viewport */}
           <div className="lg:col-span-9 space-y-6">
             {/* Class-Wide Academic Overview Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <div className="grid grid-cols-2 gap-4">
               <div className="bg-white border border-[#D3E0D6] rounded-md p-4">
                 <p className="text-xs text-[#4C6858]">Enrolled BSCS Students</p>
                 <p className="text-2xl font-mono tabular-nums font-bold text-[#174D32] mt-1">
                   {dashboard.overview.totalEnrolledStudents}
-                </p>
-              </div>
-              <div className="bg-white border border-[#D3E0D6] rounded-md p-4">
-                <p className="text-xs text-[#4C6858]">Class Avg. Attendance</p>
-                <p className="text-2xl font-mono tabular-nums font-bold text-[#174D32] mt-1">
-                  {dashboard.overview.averageAttendancePercent !== null
-                    ? `${dashboard.overview.averageAttendancePercent}%`
-                    : '—'}
-                </p>
-              </div>
-              <div className="bg-white border border-[#D3E0D6] rounded-md p-4">
-                <p className="text-xs text-[#4C6858]">Class Avg. Marks</p>
-                <p className="text-2xl font-mono tabular-nums font-bold text-[#174D32] mt-1">
-                  {dashboard.overview.averageMarksPercent !== null
-                    ? `${dashboard.overview.averageMarksPercent}%`
-                    : '—'}
                 </p>
               </div>
               <div className="bg-white border border-[#D3E0D6] rounded-md p-4">
@@ -606,31 +580,16 @@ export function StudentPortal({
 
                 {activeTab === 'attendance' && (
                   <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-5">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAF2EC] pb-4">
-                      <div>
-                        <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                          Attendance Records
-                        </h2>
-                        <p className="text-xs text-[#4C6858]">
-                          Subject-wise classes held, present, absent, and attendance percentage.
-                        </p>
-                      </div>
-                      <select
-                        aria-label="Filter attendance by subject"
-                        value={subjectFilter}
-                        onChange={(e) => setSubjectFilter(e.target.value)}
-                        className="px-3 py-2 text-xs border border-[#D3E0D6] rounded-md bg-white text-[#17281F]"
-                      >
-                        <option value="all">All Subjects</option>
-                        {dashboard.subjects.map((sub) => (
-                          <option key={sub.id} value={sub.id}>
-                            {sub.code} — {sub.name}
-                          </option>
-                        ))}
-                      </select>
+                    <div className="border-b border-[#EAF2EC] pb-4">
+                      <h2 className="font-serif text-xl font-bold text-[#174D32]">
+                        Overall Attendance Records
+                      </h2>
+                      <p className="text-xs text-[#4C6858]">
+                        Total classes held, present, absent, and overall attendance percentage.
+                      </p>
                     </div>
 
-                    {filteredAttendance.length === 0 ? (
+                    {displayedAttendance.length === 0 ? (
                       <p className="text-sm text-[#4C6858] py-4">
                         No attendance records are currently visible. Verify your personal Roll
                         Number and PIN above, or ask an instructor to upload records.
@@ -641,7 +600,6 @@ export function StudentPortal({
                           <thead>
                             <tr className="border-b border-[#D3E0D6] text-xs text-[#4C6858]">
                               <th className="py-2.5 pr-4 font-semibold">Student</th>
-                              <th className="py-2.5 pr-4 font-semibold">Subject</th>
                               <th className="py-2.5 pr-4 text-right font-semibold">Total</th>
                               <th className="py-2.5 pr-4 text-right font-semibold">Present</th>
                               <th className="py-2.5 pr-4 text-right font-semibold">Absent</th>
@@ -649,7 +607,7 @@ export function StudentPortal({
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-[#EAF2EC] text-sm">
-                            {filteredAttendance.map((att) => {
+                            {displayedAttendance.map((att) => {
                               const pct =
                                 att.totalClasses > 0
                                   ? Math.round((att.presentClasses / att.totalClasses) * 1000) / 10
@@ -658,9 +616,6 @@ export function StudentPortal({
                                 <tr key={att.id}>
                                   <td className="py-3 pr-4 text-xs font-medium text-[#17281F]">
                                     {getStudentLabel(att.studentId)}
-                                  </td>
-                                  <td className="py-3 pr-4 text-xs text-[#4C6858]">
-                                    {getSubjectLabel(att.subjectId)}
                                   </td>
                                   <td className="py-3 pr-4 text-right font-mono tabular-nums">
                                     {att.totalClasses}
@@ -998,77 +953,6 @@ export function StudentPortal({
                     ))}
                   </div>
                 )}
-              </section>
-            )}
-
-            {/* 8. SEMESTER INFORMATION */}
-            {activeTab === 'semesters' && (
-              <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-6">
-                <div className="border-b border-[#EAF2EC] pb-4">
-                  <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    BSCS Eight-Semester Structure
-                  </h2>
-                  <p className="text-xs text-[#4C6858]">
-                    Active semesters display enrolled subjects and credit hours; upcoming semesters
-                    await administrative activation.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  {dashboard.semesters.map((sem) => {
-                    const semSubjects = dashboard.subjects.filter(
-                      (s) => s.semesterNumber === sem.number,
-                    );
-                    const active = sem.status === 'active';
-                    return (
-                      <div
-                        key={sem.number}
-                        className={`rounded-md border p-4 space-y-2 ${
-                          active
-                            ? 'bg-[#EAF2EC] border-[#236641]'
-                            : 'bg-[#F8F7F0] border-[#D3E0D6]'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-xs font-bold text-[#174D32]">
-                            SEMESTER 0{sem.number}
-                          </span>
-                          <span
-                            className={`text-xs font-semibold ${
-                              active ? 'text-[#174D32]' : 'text-[#6B7E72]'
-                            }`}
-                          >
-                            {active ? 'Active' : 'Coming Soon'}
-                          </span>
-                        </div>
-                        <h3 className="font-serif text-base font-bold text-[#17281F]">
-                          {sem.title}
-                        </h3>
-                        <p className="text-xs text-[#4C6858] leading-relaxed">
-                          {sem.description}
-                        </p>
-                        {active && semSubjects.length > 0 && (
-                          <div className="pt-2 border-t border-[#C6DACB] space-y-1">
-                            {semSubjects.map((sub) => (
-                              <p
-                                key={sub.id}
-                                className="text-xs text-[#17281F] flex items-center justify-between gap-2"
-                              >
-                                <span className="inline-flex items-center gap-1.5">
-                                  <BookOpen className="w-3 h-3 text-[#174D32]" aria-hidden="true" />
-                                  {sub.name}
-                                </span>
-                                <span className="font-mono text-[11px] tabular-nums text-[#4C6858]">
-                                  {sub.creditHours} CH
-                                </span>
-                              </p>
-                            ))}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
               </section>
             )}
           </div>
