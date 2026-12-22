@@ -28,11 +28,14 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isPortalMember() {
+      return isVerifiedUser() ||
+        (isSignedIn() && exists(/databases/$(database)/documents/portal_access/$(request.auth.uid)));
+    }
+
     function isAdmin() {
-      return isVerifiedUser() && (
-        request.auth.token.email == 'hamzabilal.gkr@gmail.com' ||
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
-      );
+      return (isVerifiedUser() && request.auth.token.email == 'hamzabilal.gkr@gmail.com') ||
+        (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
     }
 
     function isStringBounded(val, maxLen) {
@@ -362,6 +365,15 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidPortalAccess(data, docId) {
+      return data.keys().hasAll(['uid', 'label', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'label', 'createdAt'])
+        && data.uid == docId
+        && isValidId(data.uid)
+        && isNonEmptyStringBounded(data.label, 120)
+        && data.createdAt == request.time;
+    }
+
     // --- Collection Rules ---
 
     // Startup connectivity test probe
@@ -380,7 +392,7 @@ service cloud.firestore {
     }
 
     match /config/portal {
-      allow get: if isVerifiedUser();
+      allow get: if isPortalMember();
       allow list: if false;
       allow create: if isAdmin() && isValidPortalConfig(incoming());
       allow update: if isAdmin() && isValidPortalConfig(incoming())
@@ -421,11 +433,11 @@ service cloud.firestore {
     match /students/{studentId} {
       allow get: if isValidId(studentId) && (
         isAdmin() ||
-        (isVerifiedUser() && existing().directoryVisible == true) ||
+        (isPortalMember() && existing().directoryVisible == true) ||
         (isVerifiedUser() && existing().studentEmail.size() > 0 && existing().studentEmail == request.auth.token.email)
       );
       allow list: if isAdmin() ||
-        (isVerifiedUser() && resource.data.directoryVisible == true) ||
+        (isPortalMember() && resource.data.directoryVisible == true) ||
         (isVerifiedUser() && resource.data.studentEmail.size() > 0 && resource.data.studentEmail == request.auth.token.email);
       allow create: if isAdmin()
         && isValidId(studentId)
@@ -466,11 +478,11 @@ service cloud.firestore {
     match /attendance/{studentId} {
       allow get: if isValidId(studentId) && (
         isAdmin() ||
-        (isVerifiedUser() && existing().isVisibleInPortal == true) ||
+        (isPortalMember() && existing().isVisibleInPortal == true) ||
         (isVerifiedUser() && existing().studentEmail.size() > 0 && existing().studentEmail == request.auth.token.email)
       );
       allow list: if isAdmin() ||
-        (isVerifiedUser() && resource.data.isVisibleInPortal == true) ||
+        (isPortalMember() && resource.data.isVisibleInPortal == true) ||
         (isVerifiedUser() && resource.data.studentEmail.size() > 0 && resource.data.studentEmail == request.auth.token.email);
       allow create: if isAdmin()
         && isValidId(studentId)
@@ -492,11 +504,11 @@ service cloud.firestore {
     match /marks/{markId} {
       allow get: if isValidId(markId) && (
         isAdmin() ||
-        (isVerifiedUser() && existing().isVisibleInPortal == true) ||
+        (isPortalMember() && existing().isVisibleInPortal == true) ||
         (isVerifiedUser() && existing().studentEmail.size() > 0 && existing().studentEmail == request.auth.token.email)
       );
       allow list: if isAdmin() ||
-        (isVerifiedUser() && resource.data.isVisibleInPortal == true) ||
+        (isPortalMember() && resource.data.isVisibleInPortal == true) ||
         (isVerifiedUser() && resource.data.studentEmail.size() > 0 && resource.data.studentEmail == request.auth.token.email);
       allow create: if isAdmin()
         && isValidId(markId)
@@ -520,9 +532,9 @@ service cloud.firestore {
     // Assignments (Portal users read, Admin writes)
     match /assignments/{assignmentId} {
       allow get: if isValidId(assignmentId) && (
-        isAdmin() || (isVerifiedUser() && existing().audience == 'bscs_portal')
+        isAdmin() || (isPortalMember() && existing().audience == 'bscs_portal')
       );
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.audience == 'bscs_portal');
+      allow list: if isAdmin() || (isPortalMember() && resource.data.audience == 'bscs_portal');
       allow create: if isAdmin()
         && isValidId(assignmentId)
         && isValidAssignment(incoming(), assignmentId)
@@ -541,9 +553,9 @@ service cloud.firestore {
     // Presentations (Portal users read, Admin writes)
     match /presentations/{presentationId} {
       allow get: if isValidId(presentationId) && (
-        isAdmin() || (isVerifiedUser() && existing().audience == 'bscs_portal')
+        isAdmin() || (isPortalMember() && existing().audience == 'bscs_portal')
       );
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.audience == 'bscs_portal');
+      allow list: if isAdmin() || (isPortalMember() && resource.data.audience == 'bscs_portal');
       allow create: if isAdmin()
         && isValidId(presentationId)
         && isValidPresentation(incoming(), presentationId)
@@ -563,9 +575,9 @@ service cloud.firestore {
     // Study Materials metadata
     match /materials/{materialId} {
       allow get: if isValidId(materialId) && (
-        isAdmin() || (isVerifiedUser() && existing().audience == 'bscs_portal')
+        isAdmin() || (isPortalMember() && existing().audience == 'bscs_portal')
       );
-      allow list: if isAdmin() || (isVerifiedUser() && resource.data.audience == 'bscs_portal');
+      allow list: if isAdmin() || (isPortalMember() && resource.data.audience == 'bscs_portal');
       allow create: if isAdmin()
         && isValidId(materialId)
         && isValidMaterial(incoming(), materialId)
@@ -585,7 +597,7 @@ service cloud.firestore {
     // Inline small PDF binary content (kept separate from metadata list queries)
     match /material_files/{materialId} {
       allow get: if isValidId(materialId) && (
-        isAdmin() || (isVerifiedUser() && existing().audience == 'bscs_portal')
+        isAdmin() || (isPortalMember() && existing().audience == 'bscs_portal')
       );
       allow list: if false;
       allow create: if isAdmin()
@@ -599,11 +611,11 @@ service cloud.firestore {
     // Notices (public or BSCS portal)
     match /notices/{noticeId} {
       allow get: if isValidId(noticeId) && (
-        existing().audience == 'public' || isVerifiedUser() || isAdmin()
+        existing().audience == 'public' || isPortalMember() || isAdmin()
       );
       allow list: if isAdmin() ||
         resource.data.audience == 'public' ||
-        (isVerifiedUser() && resource.data.audience == 'bscs_portal');
+        (isPortalMember() && resource.data.audience == 'bscs_portal');
       allow create: if isAdmin()
         && isValidId(noticeId)
         && isValidNotice(incoming(), noticeId)
@@ -633,6 +645,14 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isAdmin() && isValidId(uid) && isValidAdminUser(incoming(), uid);
       allow update, delete: if false;
+    }
+
+    // Authorized student portal UIDs (for Email/Password access code account)
+    match /portal_access/{uid} {
+      allow get: if isValidId(uid) && (isAdmin() || (isSignedIn() && request.auth.uid == uid));
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidPortalAccess(incoming(), uid);
+      allow update, delete: if isAdmin() && isValidId(uid);
     }
   }
 }

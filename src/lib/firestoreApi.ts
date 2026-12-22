@@ -14,7 +14,12 @@ import {
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
-import { signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase.ts';
 import { STATIC_PUBLIC_BOOTSTRAP } from './staticFallback.ts';
 import type {
@@ -39,6 +44,12 @@ import type {
 } from '../types.ts';
 
 export const BOOTSTRAP_ADMIN_EMAIL = 'hamzabilal.gkr@gmail.com';
+export const ADMIN_LOGIN_EMAIL =
+  (import.meta.env.VITE_ADMIN_LOGIN_EMAIL as string | undefined)?.trim() ||
+  'admin@ggc-ghakhar.app';
+export const STUDENT_LOGIN_EMAIL =
+  (import.meta.env.VITE_STUDENT_LOGIN_EMAIL as string | undefined)?.trim() ||
+  'student@ggc-ghakhar.app';
 const MAX_INLINE_PDF_BYTES = 650 * 1024; // 650 KB raw PDF (~870 KB base64) fits cleanly in 1 MB Firestore doc
 
 function clampStr(value: string | undefined | null, maxLen: number): string {
@@ -101,9 +112,9 @@ function computeRecordVisible(
 
 // --- Auth Helpers ---
 export async function checkIsAdmin(fbUser: User | null): Promise<boolean> {
-  if (!fbUser || !fbUser.emailVerified) return false;
+  if (!fbUser) return false;
   const email = (fbUser.email || '').toLowerCase();
-  if (email === BOOTSTRAP_ADMIN_EMAIL) return true;
+  if (fbUser.emailVerified && email === BOOTSTRAP_ADMIN_EMAIL) return true;
   try {
     const snap = await getDoc(doc(db, 'admins', fbUser.uid));
     return snap.exists();
@@ -117,10 +128,68 @@ export async function toAuthSessionUser(fbUser: User | null): Promise<AuthSessio
   const admin = await checkIsAdmin(fbUser);
   return {
     id: fbUser.uid,
-    name: fbUser.displayName || fbUser.email?.split('@')[0] || 'User',
+    name: fbUser.displayName || (admin ? 'Owner Admin' : 'BSCS Student'),
     email: fbUser.email || '',
     role: admin ? 'admin' : 'student',
   };
+}
+
+function mapPasscodeAuthError(error: unknown, roleLabel: string): Error {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  if (code === 'auth/operation-not-allowed') {
+    return new Error(
+      'Code login is not enabled yet. Enable Email/Password in Firebase Console → Authentication → Sign-in method.',
+    );
+  }
+  if (
+    code === 'auth/invalid-credential' ||
+    code === 'auth/wrong-password' ||
+    code === 'auth/user-not-found'
+  ) {
+    return new Error(`Invalid ${roleLabel} code. Please check the code and try again.`);
+  }
+  if (code === 'auth/too-many-requests') {
+    return new Error('Too many failed attempts. Please wait a minute and try again.');
+  }
+  if (error instanceof Error) return error;
+  return new Error(`Unable to verify ${roleLabel} code.`);
+}
+
+export async function signInStudentWithPasscode(accessCode: string): Promise<AuthSessionUser> {
+  const cleanCode = accessCode.trim();
+  if (cleanCode.length < 6) {
+    throw new Error('Please enter a valid access code (at least 6 characters).');
+  }
+  try {
+    const cred = await signInWithEmailAndPassword(auth, STUDENT_LOGIN_EMAIL, cleanCode);
+    const user = await toAuthSessionUser(cred.user);
+    if (!user) throw new Error('Unable to start student portal session.');
+    return user;
+  } catch (error) {
+    throw mapPasscodeAuthError(error, 'Student Portal');
+  }
+}
+
+export async function signInAdminWithPasscode(passcode: string): Promise<AuthSessionUser> {
+  const cleanCode = passcode.trim();
+  if (cleanCode.length < 6) {
+    throw new Error('Please enter a valid admin passcode (at least 6 characters).');
+  }
+  try {
+    const cred = await signInWithEmailAndPassword(auth, ADMIN_LOGIN_EMAIL, cleanCode);
+    const user = await toAuthSessionUser(cred.user);
+    if (!user || user.role !== 'admin') {
+      throw new Error(
+        'Signed in, but this account UID is not yet added to the Firestore "admins" collection.',
+      );
+    }
+    return user;
+  } catch (error) {
+    throw mapPasscodeAuthError(error, 'Admin');
+  }
 }
 
 export async function signInWithGoogle(): Promise<AuthSessionUser> {
@@ -569,18 +638,19 @@ export async function loadStudentPortalDashboard(
       consentedAttendance = allAtt.docs.map((d) => mapAttendance(d.data()));
       consentedMarks = allMk.docs.map((d) => mapMarks(d.data()));
     } else {
+      const canQueryOwnEmail = Boolean(auth.currentUser?.emailVerified && emailLower);
       const [dirSnap, ownDirSnap, attVisSnap, ownAttSnap, mkVisSnap, ownMkSnap] =
         await Promise.all([
           getDocs(query(collection(db, 'students'), where('directoryVisible', '==', true), limit(200))),
-          emailLower
+          canQueryOwnEmail
             ? getDocs(query(collection(db, 'students'), where('studentEmail', '==', emailLower), limit(10)))
             : Promise.resolve(null),
           getDocs(query(collection(db, 'attendance'), where('isVisibleInPortal', '==', true), limit(200))),
-          emailLower
+          canQueryOwnEmail
             ? getDocs(query(collection(db, 'attendance'), where('studentEmail', '==', emailLower), limit(10)))
             : Promise.resolve(null),
           getDocs(query(collection(db, 'marks'), where('isVisibleInPortal', '==', true), limit(200))),
-          emailLower
+          canQueryOwnEmail
             ? getDocs(query(collection(db, 'marks'), where('studentEmail', '==', emailLower), limit(50)))
             : Promise.resolve(null),
         ]);

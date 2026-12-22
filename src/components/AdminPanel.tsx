@@ -7,6 +7,7 @@ import {
   FileText,
   History,
   Layers,
+  Lock,
   LogOut,
   Megaphone,
   Settings,
@@ -17,7 +18,6 @@ import {
 } from 'lucide-react';
 import { formatBytes, formatDate, readFileAsDataUrl } from '../lib/api.ts';
 import {
-  BOOTSTRAP_ADMIN_EMAIL,
   createAssignmentRecord,
   createMaterialRecord,
   createNoticeRecord,
@@ -36,7 +36,7 @@ import {
   saveSiteContentRecord,
   saveStudentRecord,
   saveSubjectRecord,
-  signInWithGoogle,
+  signInAdminWithPasscode,
   updatePrivacySettings,
   updateSemesterStatus,
 } from '../lib/firestoreApi.ts';
@@ -89,6 +89,7 @@ export function AdminPanel({
   onNavigate,
 }: AdminPanelProps) {
   // Login state
+  const [loginPasscode, setLoginPasscode] = useState('');
   const [authError, setAuthError] = useState('');
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
@@ -214,19 +215,16 @@ export function AdminPanel({
     }
   }, [authReady, isAdmin]);
 
-  const handleGoogleAdminLogin = async () => {
+  const handlePasscodeAdminLogin = async (e: FormEvent) => {
+    e.preventDefault();
     setAuthError('');
     setSubmittingAuth(true);
     try {
-      const nextUser = await signInWithGoogle();
-      if (nextUser.role !== 'admin') {
-        setAuthError(
-          `Signed in as ${nextUser.email}, which does not have Owner Admin access. Sign in with ${BOOTSTRAP_ADMIN_EMAIL}.`,
-        );
-      }
+      const nextUser = await signInAdminWithPasscode(loginPasscode);
+      setLoginPasscode('');
       onAuthenticated(nextUser);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
+      setAuthError(err instanceof Error ? err.message : 'Admin sign-in failed.');
     } finally {
       setSubmittingAuth(false);
     }
@@ -271,47 +269,56 @@ export function AdminPanel({
             </p>
           </div>
 
-          <p className="text-xs text-[#2D4437] text-center bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-3.5 leading-relaxed">
-            Sign in with the authorized owner Google account ({BOOTSTRAP_ADMIN_EMAIL}) to manage
-            students, attendance, marks, study materials, and public notices.
-          </p>
-
           {user && user.role !== 'admin' && (
             <div className="text-xs text-[#A66F52] bg-[#F8F7F0] border border-[#D3E0D6] rounded-md p-3 space-y-2">
               <p>
-                You are currently signed in as <span className="font-semibold">{user.email}</span>{' '}
-                (student access).
+                You are currently signed in with a student session. Enter the Owner Admin passcode
+                below or sign out first.
               </p>
               <button
                 type="button"
                 onClick={onLogout}
                 className="font-semibold text-[#174D32] underline"
               >
-                Sign out and switch account
+                Sign out student session
               </button>
             </div>
           )}
 
-          {authError && (
-            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5">
-              {authError}
-            </p>
-          )}
-
-          <button
-            type="button"
-            disabled={submittingAuth}
-            onClick={() => void handleGoogleAdminLogin()}
-            className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-          >
-            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-              <path
-                fill="currentColor"
-                d="M21.35 11.1h-9.18v2.73h5.25c-.23 1.44-1.69 4.22-5.25 4.22-3.16 0-5.73-2.61-5.73-5.85s2.57-5.85 5.73-5.85c1.8 0 3 .77 3.69 1.43l2.51-2.42C16.76 3.86 14.68 3 12.17 3 7.21 3 3.2 7.03 3.2 12s4.01 9 8.97 9c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.48Z"
+          <form onSubmit={(e) => void handlePasscodeAdminLogin(e)} className="space-y-4">
+            <div>
+              <label
+                htmlFor="admin-passcode-input"
+                className="block text-xs font-semibold text-[#17281F] mb-1.5"
+              >
+                Owner Admin Passcode
+              </label>
+              <input
+                id="admin-passcode-input"
+                type="password"
+                required
+                value={loginPasscode}
+                onChange={(e) => setLoginPasscode(e.target.value)}
+                placeholder="Enter admin passcode"
+                className="w-full px-3.5 py-2.5 text-sm border border-[#C6DACB] rounded-md bg-white focus:outline-none focus:border-[#174D32]"
               />
-            </svg>
-            <span>{submittingAuth ? 'Signing in...' : 'Sign in with Google'}</span>
-          </button>
+            </div>
+
+            {authError && (
+              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5">
+                {authError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={submittingAuth}
+              className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+            >
+              <Lock className="w-4 h-4" aria-hidden="true" />
+              <span>{submittingAuth ? 'Verifying...' : 'Enter Admin Panel'}</span>
+            </button>
+          </form>
 
           <div className="pt-3 border-t border-[#EAF2EC] flex items-center justify-between text-xs">
             <button

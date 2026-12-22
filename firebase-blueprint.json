@@ -261,6 +261,17 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "email", "createdAt"]
+    },
+    "PortalAccess": {
+      "title": "PortalAccess",
+      "description": "Authorized BSCS student portal UID marker document for Email/Password access.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "label", "createdAt"]
     }
   },
   "firestore": {
@@ -323,6 +334,10 @@
     "/admins/{uid}": {
       "schema": { "$ref": "#/entities/AdminUser" },
       "description": "Optional secondary admin user documents."
+    },
+    "/portal_access/{uid}": {
+      "schema": { "$ref": "#/entities/PortalAccess" },
+      "description": "Authorized student portal UID marker documents."
     }
   }
 }
