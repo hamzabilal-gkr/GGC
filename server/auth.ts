@@ -4,7 +4,9 @@ import type { AuthSessionUser, UserRole } from '../src/types.ts';
 const SESSION_SECRET =
   process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
     ? process.env.SESSION_SECRET.trim()
-    : crypto.randomBytes(32).toString('hex');
+    : process.env.ADMIN_PASSCODE && process.env.ADMIN_PASSCODE.trim().length > 0
+      ? crypto.createHash('sha256').update(`ggc-session:${process.env.ADMIN_PASSCODE.trim()}`).digest('hex')
+      : crypto.randomBytes(32).toString('hex');
 
 const TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
 const revokedTokenIds = new Set<string>();

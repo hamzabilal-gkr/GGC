@@ -1,0 +1,328 @@
+{
+  "entities": {
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Public college profile, branding, mission, vision, admissions, rules, and campus gallery configuration.",
+      "type": "object",
+      "properties": {
+        "collegeName": { "type": "string", "maxLength": 160 },
+        "shortName": { "type": "string", "maxLength": 80 },
+        "affiliation": { "type": "string", "maxLength": 200 },
+        "address": { "type": "string", "maxLength": 240 },
+        "telephone": { "type": "string", "maxLength": 60 },
+        "telephoneVerified": { "type": "boolean" },
+        "email": { "type": "string", "maxLength": 160 },
+        "officeHours": { "type": "string", "maxLength": 160 },
+        "welcomeHeading": { "type": "string", "maxLength": 200 },
+        "welcomeSummary": { "type": "string", "maxLength": 800 },
+        "collegeIntro": { "type": "string", "maxLength": 2000 },
+        "collegeHistory": { "type": "string", "maxLength": 2500 },
+        "mission": { "type": "string", "maxLength": 1000 },
+        "vision": { "type": "string", "maxLength": 1000 },
+        "uogAffiliationDetails": { "type": "string", "maxLength": 1500 },
+        "principalName": { "type": "string", "maxLength": 160 },
+        "principalDesignation": { "type": "string", "maxLength": 160 },
+        "principalMessage": { "type": "string", "maxLength": 2000 },
+        "principalPhotoUrl": { "type": "string", "maxLength": 600 },
+        "principalVerified": { "type": "boolean" },
+        "emblemImageUrl": { "type": "string", "maxLength": 600 },
+        "admissions": { "type": "object" },
+        "rules": { "type": "object" },
+        "gallery": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["collegeName", "shortName", "affiliation", "address", "telephone", "updatedAt"]
+    },
+    "PortalConfig": {
+      "title": "PortalConfig",
+      "description": "Portal privacy mode settings and aggregate counts.",
+      "type": "object",
+      "properties": {
+        "directoryMode": { "type": "string", "enum": ["consented_only", "names_only", "hidden"] },
+        "recordsMode": { "type": "string", "enum": ["pin_or_consent", "pin_required", "overview_only"] },
+        "totalEnrolledStudents": { "type": "number" },
+        "totalMaterials": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["directoryMode", "recordsMode", "totalEnrolledStudents", "totalMaterials", "updatedAt"]
+    },
+    "Semester": {
+      "title": "Semester",
+      "description": "BSCS degree semester metadata (01-08).",
+      "type": "object",
+      "properties": {
+        "number": { "type": "number" },
+        "title": { "type": "string", "maxLength": 200 },
+        "status": { "type": "string", "enum": ["active", "coming_soon"] },
+        "academicSession": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["number", "title", "status", "academicSession", "description", "updatedAt"]
+    },
+    "Subject": {
+      "title": "Subject",
+      "description": "BSCS course subject entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semesterNumber": { "type": "number" },
+        "code": { "type": "string", "maxLength": 40 },
+        "name": { "type": "string", "maxLength": 200 },
+        "creditHours": { "type": "number" },
+        "instructorName": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "semesterNumber", "code", "name", "creditHours", "instructorName", "description", "updatedAt"]
+    },
+    "StudentPublic": {
+      "title": "StudentPublic",
+      "description": "Portal-safe BSCS student profile with privacy visibility flags.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rollNumber": { "type": "string", "maxLength": 40 },
+        "fullName": { "type": "string", "maxLength": 120 },
+        "semesterNumber": { "type": "number" },
+        "section": { "type": "string", "maxLength": 16 },
+        "consentDirectory": { "type": "boolean" },
+        "consentAcademicDisplay": { "type": "boolean" },
+        "directoryVisible": { "type": "boolean" },
+        "studentEmail": { "type": "string", "maxLength": 160 },
+        "hasPin": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rollNumber", "fullName", "semesterNumber", "section", "consentDirectory", "consentAcademicDisplay", "directoryVisible", "studentEmail", "hasPin", "createdAt", "updatedAt"]
+    },
+    "StudentPrivate": {
+      "title": "StudentPrivate",
+      "description": "Admin-only PII record for a student (email, phone).",
+      "type": "object",
+      "properties": {
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["studentId", "email", "phone", "createdAt", "updatedAt"]
+    },
+    "AttendanceRecord": {
+      "title": "AttendanceRecord",
+      "description": "Overall per-student attendance record.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semesterNumber": { "type": "number" },
+        "totalClasses": { "type": "number" },
+        "presentClasses": { "type": "number" },
+        "absentClasses": { "type": "number" },
+        "isVisibleInPortal": { "type": "boolean" },
+        "studentEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "semesterNumber", "totalClasses", "presentClasses", "absentClasses", "isVisibleInPortal", "studentEmail", "updatedAt"]
+    },
+    "MarksRecord": {
+      "title": "MarksRecord",
+      "description": "Subject-wise marks for a student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semesterNumber": { "type": "number" },
+        "midtermObtained": { "type": "number" },
+        "midtermMax": { "type": "number" },
+        "finalObtained": { "type": "number" },
+        "finalMax": { "type": "number" },
+        "assignmentsObtained": { "type": "number" },
+        "assignmentsMax": { "type": "number" },
+        "presentationsObtained": { "type": "number" },
+        "presentationsMax": { "type": "number" },
+        "quizzesObtained": { "type": "number" },
+        "quizzesMax": { "type": "number" },
+        "isVisibleInPortal": { "type": "boolean" },
+        "studentEmail": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "studentId", "subjectId", "semesterNumber", "midtermObtained", "midtermMax", "finalObtained", "finalMax", "assignmentsObtained", "assignmentsMax", "presentationsObtained", "presentationsMax", "quizzesObtained", "quizzesMax", "isVisibleInPortal", "studentEmail", "updatedAt"]
+    },
+    "AssignmentItem": {
+      "title": "AssignmentItem",
+      "description": "BSCS course assignment posted for students.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semesterNumber": { "type": "number" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "totalMarks": { "type": "number" },
+        "audience": { "type": "string", "enum": ["bscs_portal"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "semesterNumber", "subjectId", "title", "description", "dueDate", "totalMarks", "audience", "createdAt"]
+    },
+    "PresentationItem": {
+      "title": "PresentationItem",
+      "description": "BSCS class presentation schedule entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semesterNumber": { "type": "number" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "maxLength": 200 },
+        "presenterOrGroup": { "type": "string", "maxLength": 200 },
+        "scheduledDate": { "type": "string", "maxLength": 32 },
+        "notes": { "type": "string", "maxLength": 1500 },
+        "maxMarks": { "type": "number" },
+        "audience": { "type": "string", "enum": ["bscs_portal"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "semesterNumber", "subjectId", "topic", "presenterOrGroup", "scheduledDate", "notes", "maxMarks", "audience", "createdAt"]
+    },
+    "StudyMaterial": {
+      "title": "StudyMaterial",
+      "description": "Study material metadata (either external link or companion /material_files doc).",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "semesterNumber": { "type": "number" },
+        "subjectId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileSizeBytes": { "type": "number" },
+        "externalUrl": { "type": "string", "maxLength": 800 },
+        "storageType": { "type": "string", "enum": ["inline_firestore", "external_url"] },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "audience": { "type": "string", "enum": ["bscs_portal"] },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "semesterNumber", "subjectId", "title", "description", "fileName", "fileSizeBytes", "externalUrl", "storageType", "uploadedByName", "audience", "uploadedAt"]
+    },
+    "MaterialFile": {
+      "title": "MaterialFile",
+      "description": "Small base64-encoded PDF content (< 650 KB) stored separately from metadata list queries.",
+      "type": "object",
+      "properties": {
+        "materialId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "dataUrl": { "type": "string", "maxLength": 920000 },
+        "audience": { "type": "string", "enum": ["bscs_portal"] },
+        "uploadedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["materialId", "fileName", "dataUrl", "audience", "uploadedAt"]
+    },
+    "NoticeItem": {
+      "title": "NoticeItem",
+      "description": "Public website or BSCS portal announcement.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "body": { "type": "string", "maxLength": 4000 },
+        "category": { "type": "string", "enum": ["College", "UOG", "Examination", "Holiday", "Academic", "BSCS Class"] },
+        "audience": { "type": "string", "enum": ["public", "bscs_portal"] },
+        "authorName": { "type": "string", "maxLength": 120 },
+        "isPinned": { "type": "boolean" },
+        "publishedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "body", "category", "audience", "authorName", "isPinned", "publishedAt"]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Immutable administrative audit log entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "format": "date-time" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorEmail": { "type": "string", "maxLength": 160 },
+        "actorRole": { "type": "string", "enum": ["admin", "student"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 80 },
+        "targetSummary": { "type": "string", "maxLength": 400 }
+      },
+      "required": ["id", "timestamp", "actorName", "actorEmail", "actorRole", "action", "entityType", "targetSummary"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Optional delegated administrator UID marker document.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/config/site": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Public college site content and branding."
+    },
+    "/config/portal": {
+      "schema": { "$ref": "#/entities/PortalConfig" },
+      "description": "Portal privacy settings and aggregate counts."
+    },
+    "/semesters/{semesterId}": {
+      "schema": { "$ref": "#/entities/Semester" },
+      "description": "BSCS semester records 01-08."
+    },
+    "/subjects/{subjectId}": {
+      "schema": { "$ref": "#/entities/Subject" },
+      "description": "BSCS course subject catalog."
+    },
+    "/students/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentPublic" },
+      "description": "Portal-safe student directory records."
+    },
+    "/students_private/{studentId}": {
+      "schema": { "$ref": "#/entities/StudentPrivate" },
+      "description": "Admin-only student PII (email and phone)."
+    },
+    "/attendance/{studentId}": {
+      "schema": { "$ref": "#/entities/AttendanceRecord" },
+      "description": "Overall per-student attendance record."
+    },
+    "/marks/{markId}": {
+      "schema": { "$ref": "#/entities/MarksRecord" },
+      "description": "Subject-wise marks per student."
+    },
+    "/assignments/{assignmentId}": {
+      "schema": { "$ref": "#/entities/AssignmentItem" },
+      "description": "BSCS course assignments."
+    },
+    "/presentations/{presentationId}": {
+      "schema": { "$ref": "#/entities/PresentationItem" },
+      "description": "BSCS class presentation schedules."
+    },
+    "/materials/{materialId}": {
+      "schema": { "$ref": "#/entities/StudyMaterial" },
+      "description": "BSCS study material metadata."
+    },
+    "/material_files/{materialId}": {
+      "schema": { "$ref": "#/entities/MaterialFile" },
+      "description": "Inline small PDF payload for materials stored in Firestore."
+    },
+    "/notices/{noticeId}": {
+      "schema": { "$ref": "#/entities/NoticeItem" },
+      "description": "Public and BSCS portal notices."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Immutable admin audit log entries."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Optional secondary admin user documents."
+    }
+  }
+}

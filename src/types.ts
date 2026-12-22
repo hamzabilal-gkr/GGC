@@ -167,6 +167,8 @@ export interface StudyMaterial {
   description: string;
   fileName: string;
   fileSizeBytes: number;
+  externalUrl?: string;
+  storageType?: 'inline_firestore' | 'external_url';
   uploadedByName: string;
   uploadedAt: string;
 }

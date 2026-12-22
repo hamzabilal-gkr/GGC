@@ -1,12 +1,12 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Award,
   Calendar,
   CheckCircle2,
   ClipboardList,
   Download,
+  ExternalLink,
   FileText,
-  Lock,
   LogOut,
   Megaphone,
   Presentation,
@@ -14,20 +14,17 @@ import {
   ShieldCheck,
   Users,
 } from 'lucide-react';
+import { formatBytes, formatDate } from '../lib/api.ts';
 import {
-  apiRequest,
-  downloadProtectedPdf,
-  formatBytes,
-  formatDate,
-  setAuthToken,
-} from '../lib/api.ts';
+  downloadStudyMaterial,
+  loadStudentPortalDashboard,
+  signInWithGoogle,
+} from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 import type {
-  AttendanceRecord,
   AuthSessionUser,
-  MarksRecord,
   StudentPortalDashboardPayload,
-  StudentPublicProfile,
+  StudyMaterial,
 } from '../types.ts';
 import type { AppRoute } from './Header.tsx';
 
@@ -42,8 +39,7 @@ type PortalTab =
 
 interface StudentPortalProps {
   emblemImageUrl?: string;
-  studentCodeConfigured: boolean;
-  backendAvailable?: boolean;
+  authReady: boolean;
   user: AuthSessionUser | null;
   onAuthenticated: (user: AuthSessionUser) => void;
   onLogout: () => void;
@@ -52,14 +48,12 @@ interface StudentPortalProps {
 
 export function StudentPortal({
   emblemImageUrl,
-  studentCodeConfigured,
-  backendAvailable = true,
+  authReady,
   user,
   onAuthenticated,
   onLogout,
   onNavigate,
 }: StudentPortalProps) {
-  const [accessCode, setAccessCode] = useState('');
   const [loginError, setLoginError] = useState('');
   const [loggingIn, setLoggingIn] = useState(false);
 
@@ -71,24 +65,15 @@ export function StudentPortal({
   // Directory & filtering
   const [dirSearch, setDirSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState<string>('all');
-
-  // Personal Student PIN Verification for Attendance / Marks privacy
-  const [rollInput, setRollInput] = useState('');
-  const [pinInput, setPinInput] = useState('');
-  const [verifyError, setVerifyError] = useState('');
-  const [verifying, setVerifying] = useState(false);
-  const [verifiedStudent, setVerifiedStudent] = useState<StudentPublicProfile | null>(null);
-  const [personalAttendance, setPersonalAttendance] = useState<AttendanceRecord[]>([]);
-  const [personalMarks, setPersonalMarks] = useState<MarksRecord[]>([]);
   const [downloadError, setDownloadError] = useState('');
 
   const isPortalAuthorized = Boolean(user);
 
-  const loadDashboard = async () => {
+  const loadDashboard = async (activeUser: AuthSessionUser) => {
     setLoadingDash(true);
     setDashError('');
     try {
-      const data = await apiRequest<StudentPortalDashboardPayload>('/api/portal/dashboard');
+      const data = await loadStudentPortalDashboard(activeUser);
       setDashboard(data);
     } catch (err) {
       setDashError(err instanceof Error ? err.message : 'Unable to load portal data.');
@@ -98,70 +83,44 @@ export function StudentPortal({
   };
 
   useEffect(() => {
-    if (isPortalAuthorized) {
-      void loadDashboard();
-    } else {
+    if (authReady && user) {
+      void loadDashboard(user);
+    } else if (!user) {
       setDashboard(null);
-      setVerifiedStudent(null);
-      setPersonalAttendance([]);
-      setPersonalMarks([]);
     }
-  }, [isPortalAuthorized]);
+  }, [authReady, user]);
 
-  const handleStudentLogin = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleGoogleLogin = async () => {
     setLoginError('');
     setLoggingIn(true);
     try {
-      const res = await apiRequest<{ token: string; user: AuthSessionUser }>(
-        '/api/auth/student-login',
-        {
-          method: 'POST',
-          body: JSON.stringify({ accessCode }),
-        },
-      );
-      setAuthToken(res.token);
-      setAccessCode('');
-      onAuthenticated(res.user);
+      const nextUser = await signInWithGoogle();
+      onAuthenticated(nextUser);
     } catch (err) {
-      setLoginError(err instanceof Error ? err.message : 'Unable to verify access code.');
+      setLoginError(
+        err instanceof Error ? err.message : 'Unable to sign in with Google. Please try again.',
+      );
     } finally {
       setLoggingIn(false);
     }
   };
 
-  const handlePersonalVerify = async (e: FormEvent) => {
-    e.preventDefault();
-    setVerifyError('');
-    setVerifying(true);
-    try {
-      const res = await apiRequest<{
-        student: StudentPublicProfile;
-        attendance: AttendanceRecord[];
-        marks: MarksRecord[];
-      }>('/api/portal/my-records', {
-        method: 'POST',
-        body: JSON.stringify({ rollNumber: rollInput, pin: pinInput }),
-      });
-      setVerifiedStudent(res.student);
-      setPersonalAttendance(res.attendance);
-      setPersonalMarks(res.marks);
-      setPinInput('');
-    } catch (err) {
-      setVerifyError(err instanceof Error ? err.message : 'Verification failed.');
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const handleDownload = async (id: string, fileName: string) => {
+  const handleDownload = async (material: StudyMaterial) => {
     setDownloadError('');
     try {
-      await downloadProtectedPdf(id, fileName);
+      await downloadStudyMaterial(material);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : 'Download failed.');
     }
   };
+
+  if (!authReady) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4 py-12 bg-[#F8F7F0] text-sm text-[#174D32]">
+        Checking sign-in session...
+      </div>
+    );
+  }
 
   if (!isPortalAuthorized) {
     return (
@@ -179,69 +138,31 @@ export function StudentPortal({
             </div>
           </div>
 
-          {!backendAvailable && (
-            <div className="bg-[#EAF2EC] border border-[#236641]/30 rounded-md p-4 text-xs text-[#174D32] space-y-1.5">
-              <p className="font-semibold">Static Hosting Mode (Backend Server Offline)</p>
-              <p className="leading-relaxed">
-                Public college pages are live, while private BSCS Student Portal authentication
-                requires the Node.js backend server (such as Render, Railway, or Cloud Run) because
-                static hosts like GitHub Pages cannot verify access codes securely.
-              </p>
-            </div>
+          <p className="text-xs text-[#2D4437] text-center leading-relaxed bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-3.5">
+            Sign in with your Google account to access BSCS assignments, presentations, study
+            materials, class announcements, and your linked academic records.
+          </p>
+
+          {loginError && (
+            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+              {loginError}
+            </p>
           )}
 
-          {backendAvailable && !studentCodeConfigured && (
-            <div className="bg-[#EAF2EC] border border-[#236641]/30 rounded-md p-4 text-xs text-[#174D32] space-y-2">
-              <p className="font-semibold">Shared Student Access Code Not Yet Configured</p>
-              <p className="leading-relaxed">
-                An authorized college administrator must set the shared BSCS student access code
-                inside the Admin Panel before students can sign in.
-              </p>
-              <button
-                type="button"
-                onClick={() => onNavigate('admin')}
-                className="font-semibold underline hover:text-[#236641]"
-              >
-                Go to Admin Panel Setup →
-              </button>
-            </div>
-          )}
-
-          <form onSubmit={handleStudentLogin} className="space-y-4">
-            <div>
-              <label
-                htmlFor="student-access-code"
-                className="block text-xs font-semibold text-[#17281F] mb-1.5"
-              >
-                Shared BSCS Class Access Code
-              </label>
-              <input
-                id="student-access-code"
-                type="password"
-                required
-                disabled={!backendAvailable}
-                value={accessCode}
-                onChange={(e) => setAccessCode(e.target.value)}
-                placeholder="Enter shared portal code"
-                className="w-full px-3.5 py-2.5 text-sm border border-[#C6DACB] rounded-md bg-white disabled:bg-[#F8F7F0] focus:outline-none focus:border-[#174D32]"
+          <button
+            type="button"
+            disabled={loggingIn}
+            onClick={() => void handleGoogleLogin()}
+            className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M21.35 11.1h-9.18v2.73h5.25c-.23 1.44-1.69 4.22-5.25 4.22-3.16 0-5.73-2.61-5.73-5.85s2.57-5.85 5.73-5.85c1.8 0 3 .77 3.69 1.43l2.51-2.42C16.76 3.86 14.68 3 12.17 3 7.21 3 3.2 7.03 3.2 12s4.01 9 8.97 9c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.48Z"
               />
-            </div>
-
-            {loginError && (
-              <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-                {loginError}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={loggingIn || !backendAvailable || !studentCodeConfigured}
-              className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
-            >
-              <Lock className="w-4 h-4" aria-hidden="true" />
-              <span>{loggingIn ? 'Verifying...' : 'Access BSCS Portal'}</span>
-            </button>
-          </form>
+            </svg>
+            <span>{loggingIn ? 'Signing in...' : 'Sign in with Google'}</span>
+          </button>
 
           <div className="pt-4 border-t border-[#EAF2EC] flex items-center justify-between text-xs text-[#4C6858]">
             <button
@@ -282,9 +203,6 @@ export function StudentPortal({
   const getStudentLabel = (studentId: string) => {
     const st = dashboard?.directory.find((s) => s.id === studentId);
     if (st) return `${st.rollNumber} — ${st.fullName}`;
-    if (verifiedStudent && verifiedStudent.id === studentId) {
-      return `${verifiedStudent.rollNumber} — ${verifiedStudent.fullName}`;
-    }
     return 'Enrolled Student';
   };
 
@@ -298,22 +216,13 @@ export function StudentPortal({
     );
   });
 
-  // Compute displayed attendance & marks (verified personal records first, plus consented if permitted)
-  const displayedAttendance =
-    verifiedStudent !== null
-      ? personalAttendance
-      : dashboard?.consentedAttendance || [];
-
-  const displayedMarks =
-    verifiedStudent !== null
-      ? personalMarks
-      : dashboard?.consentedMarks || [];
+  const displayedAttendance = dashboard?.consentedAttendance || [];
+  const displayedMarks = dashboard?.consentedMarks || [];
 
   const filteredMarks = displayedMarks.filter(
     (m) => subjectFilter === 'all' || m.subjectId === subjectFilter,
   );
 
-  // Semester overall performance summary for displayed marks
   const marksTotals = filteredMarks.reduce(
     (acc, m) => {
       const max =
@@ -497,84 +406,18 @@ export function StudentPortal({
               </section>
             )}
 
-            {/* 2. ATTENDANCE & 3. MARKS & RESULTS (With Privacy Verification Card) */}
+            {/* 2. ATTENDANCE & 3. MARKS & RESULTS */}
             {(activeTab === 'attendance' || activeTab === 'marks') && (
               <div className="space-y-5">
                 {user?.role === 'student' && (
-                  <div className="bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-5 space-y-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-1">
-                        <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#174D32]">
-                          <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                          <span>Student Record Privacy Protection</span>
-                        </div>
-                        <p className="text-xs text-[#2D4437] leading-relaxed">
-                          {verifiedStudent
-                            ? `Viewing verified personal academic records for ${verifiedStudent.fullName} (${verifiedStudent.rollNumber}).`
-                            : 'Individual marks and attendance are protected. Enter your Roll Number and personal Student PIN to view your own records.'}
-                        </p>
-                      </div>
-                      {verifiedStudent && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setVerifiedStudent(null);
-                            setPersonalAttendance([]);
-                            setPersonalMarks([]);
-                          }}
-                          className="text-xs font-semibold text-[#174D32] underline"
-                        >
-                          Clear Personal View
-                        </button>
-                      )}
-                    </div>
-
-                    {!verifiedStudent && (
-                      <form
-                        onSubmit={handlePersonalVerify}
-                        className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end"
-                      >
-                        <div>
-                          <label className="block text-xs font-medium text-[#17281F] mb-1">
-                            Roll Number
-                          </label>
-                          <input
-                            type="text"
-                            required
-                            value={rollInput}
-                            onChange={(e) => setRollInput(e.target.value)}
-                            placeholder="e.g. BSCS-26-01"
-                            className="w-full px-3 py-2 text-sm bg-white border border-[#C6DACB] rounded-md focus:outline-none focus:border-[#174D32]"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-[#17281F] mb-1">
-                            Personal Student PIN
-                          </label>
-                          <input
-                            type="password"
-                            required
-                            value={pinInput}
-                            onChange={(e) => setPinInput(e.target.value)}
-                            placeholder="4+ digit PIN"
-                            className="w-full px-3 py-2 text-sm bg-white border border-[#C6DACB] rounded-md focus:outline-none focus:border-[#174D32]"
-                          />
-                        </div>
-                        <button
-                          type="submit"
-                          disabled={verifying}
-                          className="py-2 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold transition-colors"
-                        >
-                          {verifying ? 'Checking...' : 'Verify & View My Records'}
-                        </button>
-                      </form>
-                    )}
-
-                    {verifyError && (
-                      <p className="text-xs text-red-700 bg-white border border-red-200 rounded-md px-3 py-2">
-                        {verifyError}
-                      </p>
-                    )}
+                  <div className="bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-4 flex items-start gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-[#174D32] shrink-0 mt-0.5" aria-hidden="true" />
+                    <p className="text-xs text-[#2D4437] leading-relaxed">
+                      Signed in with <span className="font-semibold text-[#174D32]">{user.email}</span>.
+                      Your personal marks and attendance appear automatically if your Google email is
+                      linked to your student record in the Admin Panel, along with records approved
+                      for class display.
+                    </p>
                   </div>
                 )}
 
@@ -591,8 +434,9 @@ export function StudentPortal({
 
                     {displayedAttendance.length === 0 ? (
                       <p className="text-sm text-[#4C6858] py-4">
-                        No attendance records are currently visible. Verify your personal Roll
-                        Number and PIN above, or ask an instructor to upload records.
+                        No attendance records are currently visible for your account. Ask your
+                        instructor to link your Google email ({user?.email}) to your student record
+                        in the Admin Panel.
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
@@ -697,8 +541,9 @@ export function StudentPortal({
 
                     {filteredMarks.length === 0 ? (
                       <p className="text-sm text-[#4C6858] py-4">
-                        No marks records are currently visible. Verify your personal Roll Number
-                        and PIN above, or check back after faculty assessments are published.
+                        No marks records are currently visible for your account. Check back after
+                        faculty assessments are published or ask your instructor to link your Google
+                        email ({user?.email}).
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
@@ -885,7 +730,8 @@ export function StudentPortal({
                       >
                         <div className="space-y-1">
                           <p className="text-xs font-semibold text-[#A66F52]">
-                            {getSubjectLabel(mat.subjectId)} · {formatBytes(mat.fileSizeBytes)}
+                            {getSubjectLabel(mat.subjectId)}
+                            {mat.fileSizeBytes > 0 ? ` · ${formatBytes(mat.fileSizeBytes)}` : ' · External PDF Link'}
                           </p>
                           <h3 className="font-serif text-base font-bold text-[#17281F]">
                             {mat.title}
@@ -900,11 +746,20 @@ export function StudentPortal({
 
                         <button
                           type="button"
-                          onClick={() => handleDownload(mat.id, mat.fileName)}
+                          onClick={() => void handleDownload(mat)}
                           className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-xs font-semibold shrink-0 whitespace-nowrap"
                         >
-                          <Download className="w-3.5 h-3.5" aria-hidden="true" />
-                          <span>Download PDF</span>
+                          {mat.storageType === 'external_url' ? (
+                            <>
+                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Open PDF Link</span>
+                            </>
+                          ) : (
+                            <>
+                              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>Download PDF</span>
+                            </>
+                          )}
                         </button>
                       </div>
                     ))}

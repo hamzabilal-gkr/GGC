@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiRequest, setAuthToken } from './lib/api.ts';
+import { onAuthStateChanged } from 'firebase/auth';
+import { auth } from './lib/firebase.ts';
+import {
+  loadPublicBootstrapFromFirestore,
+  signOutFirebase,
+  toAuthSessionUser,
+} from './lib/firestoreApi.ts';
 import { STATIC_PUBLIC_BOOTSTRAP } from './lib/staticFallback.ts';
 import { Header, type AppRoute } from './components/Header.tsx';
 import { Footer } from './components/Footer.tsx';
@@ -12,7 +18,6 @@ import { StudentPortal } from './components/StudentPortal.tsx';
 import { AdminPanel } from './components/AdminPanel.tsx';
 import type {
   AuthSessionUser,
-  AuthStatusResponse,
   PublicBootstrapPayload,
 } from './types.ts';
 
@@ -31,15 +36,8 @@ function routeFromHash(): AppRoute {
 export default function App() {
   const [route, setRoute] = useState<AppRoute>(routeFromHash);
   const [publicData, setPublicData] = useState<PublicBootstrapPayload | null>(null);
-  const [authStatus, setAuthStatus] = useState<AuthStatusResponse>({
-    hasAdmin: false,
-    adminEnvConfigured: false,
-    studentCodeConfigured: false,
-    authenticated: false,
-    user: null,
-  });
+  const [authReady, setAuthReady] = useState<boolean>(false);
   const [user, setUser] = useState<AuthSessionUser | null>(null);
-  const [backendAvailable, setBackendAvailable] = useState<boolean>(true);
   const [loadError, setLoadError] = useState('');
 
   const navigate = useCallback((nextRoute: AppRoute) => {
@@ -49,53 +47,48 @@ export default function App() {
 
   const refreshPublicData = useCallback(async () => {
     try {
-      const data = await apiRequest<PublicBootstrapPayload>('/api/public/bootstrap');
-      if (!data || !data.siteContent) {
-        throw new Error('Backend API unavailable');
-      }
+      const data = await loadPublicBootstrapFromFirestore();
       setPublicData(data);
-      setBackendAvailable(true);
       setLoadError('');
     } catch {
       setPublicData((prev) => prev || STATIC_PUBLIC_BOOTSTRAP);
-      setBackendAvailable(false);
       setLoadError('');
-    }
-  }, []);
-
-  const refreshAuthStatus = useCallback(async () => {
-    try {
-      const status = await apiRequest<AuthStatusResponse>('/api/auth/status');
-      setAuthStatus(status);
-      setUser(status.user);
-    } catch {
-      // Ignore auth status failure on initial load
     }
   }, []);
 
   useEffect(() => {
     void refreshPublicData();
-    void refreshAuthStatus();
+
+    const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
+      try {
+        const sessionUser = await toAuthSessionUser(fbUser);
+        setUser(sessionUser);
+      } catch {
+        setUser(null);
+      } finally {
+        setAuthReady(true);
+      }
+    });
 
     const onHashChange = () => setRoute(routeFromHash());
     window.addEventListener('hashchange', onHashChange);
-    return () => window.removeEventListener('hashchange', onHashChange);
-  }, [refreshPublicData, refreshAuthStatus]);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('hashchange', onHashChange);
+    };
+  }, [refreshPublicData]);
 
   const handleAuthenticated = (nextUser: AuthSessionUser) => {
     setUser(nextUser);
-    void refreshAuthStatus();
   };
 
   const handleLogout = async () => {
     try {
-      await apiRequest('/api/auth/logout', { method: 'POST' });
+      await signOutFirebase();
     } catch {
       // Clear local session regardless
     }
-    setAuthToken(null);
     setUser(null);
-    void refreshAuthStatus();
   };
 
   if (loadError) {
@@ -148,8 +141,7 @@ export default function App() {
         {route === 'portal' && (
           <StudentPortal
             emblemImageUrl={siteContent.emblemImageUrl}
-            studentCodeConfigured={authStatus.studentCodeConfigured}
-            backendAvailable={backendAvailable}
+            authReady={authReady}
             user={user}
             onAuthenticated={handleAuthenticated}
             onLogout={() => void handleLogout()}
@@ -159,9 +151,7 @@ export default function App() {
         {route === 'admin' && (
           <AdminPanel
             emblemImageUrl={siteContent.emblemImageUrl}
-            hasAdmin={authStatus.hasAdmin}
-            adminEnvConfigured={authStatus.adminEnvConfigured}
-            backendAvailable={backendAvailable}
+            authReady={authReady}
             user={user}
             onAuthenticated={handleAuthenticated}
             onLogout={() => void handleLogout()}

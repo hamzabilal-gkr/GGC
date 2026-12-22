@@ -1,4 +1,4 @@
-import { useEffect, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
   BookOpen,
@@ -7,23 +7,39 @@ import {
   FileText,
   History,
   Layers,
-  Lock,
   LogOut,
   Megaphone,
-  Presentation,
   Settings,
   Shield,
   Trash2,
   Upload,
   Users,
 } from 'lucide-react';
+import { formatBytes, formatDate, readFileAsDataUrl } from '../lib/api.ts';
 import {
-  apiRequest,
-  formatBytes,
-  formatDate,
-  readFileAsDataUrl,
-  setAuthToken,
-} from '../lib/api.ts';
+  BOOTSTRAP_ADMIN_EMAIL,
+  createAssignmentRecord,
+  createMaterialRecord,
+  createNoticeRecord,
+  createPresentationRecord,
+  deleteAssignmentRecord,
+  deleteAttendanceRecord,
+  deleteMarksRecord,
+  deleteMaterialRecord,
+  deleteNoticeRecord,
+  deletePresentationRecord,
+  deleteStudentRecord,
+  deleteSubjectRecord,
+  loadAdminDashboard,
+  saveAttendanceRecord,
+  saveMarksRecord,
+  saveSiteContentRecord,
+  saveStudentRecord,
+  saveSubjectRecord,
+  signInWithGoogle,
+  updatePrivacySettings,
+  updateSemesterStatus,
+} from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 import type {
   AdminDashboardPayload,
@@ -50,9 +66,7 @@ type AdminTab =
 
 interface AdminPanelProps {
   emblemImageUrl?: string;
-  hasAdmin: boolean;
-  adminEnvConfigured: boolean;
-  backendAvailable?: boolean;
+  authReady: boolean;
   user: AuthSessionUser | null;
   onAuthenticated: (user: AuthSessionUser) => void;
   onLogout: () => void;
@@ -67,21 +81,14 @@ interface ConfirmDeleteState {
 
 export function AdminPanel({
   emblemImageUrl,
-  hasAdmin,
-  adminEnvConfigured,
-  backendAvailable = true,
+  authReady,
   user,
   onAuthenticated,
   onLogout,
   onPublicDataChanged,
   onNavigate,
 }: AdminPanelProps) {
-  // First-run claim state
-  const [setupPasscode, setSetupPasscode] = useState('');
-  const [setupStudentCode, setSetupStudentCode] = useState('');
-
   // Login state
-  const [loginPasscode, setLoginPasscode] = useState('');
   const [authError, setAuthError] = useState('');
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
@@ -102,7 +109,6 @@ export function AdminPanel({
   const [stSection, setStSection] = useState('A');
   const [stEmail, setStEmail] = useState('');
   const [stPhone, setStPhone] = useState('');
-  const [stPin, setStPin] = useState('');
   const [stConsentDir, setStConsentDir] = useState(false);
   const [stConsentAcad, setStConsentAcad] = useState(false);
 
@@ -152,6 +158,7 @@ export function AdminPanel({
   const [matSubjectId, setMatSubjectId] = useState('');
   const [matTitle, setMatTitle] = useState('');
   const [matDesc, setMatDesc] = useState('');
+  const [matExternalUrl, setMatExternalUrl] = useState('');
   const [matFile, setMatFile] = useState<File | null>(null);
 
   // Notices
@@ -161,13 +168,9 @@ export function AdminPanel({
   const [notBody, setNotBody] = useState('');
   const [notPinned, setNotPinned] = useState(false);
 
-  // Security
-  const [newStudentCode, setNewStudentCode] = useState('');
-
   // Site Content Draft
   const [contentDraft, setContentDraft] = useState<PublicSiteContent | null>(null);
 
-  const isStaff = user?.role === 'admin';
   const isAdmin = user?.role === 'admin';
 
   const flashSuccess = (msg: string) => {
@@ -183,7 +186,7 @@ export function AdminPanel({
   const loadDashboard = async () => {
     setLoading(true);
     try {
-      const payload = await apiRequest<AdminDashboardPayload>('/api/admin/dashboard');
+      const payload = await loadAdminDashboard();
       setData(payload);
       setContentDraft(payload.siteContent);
       if (payload.subjects.length > 0) {
@@ -206,54 +209,24 @@ export function AdminPanel({
   };
 
   useEffect(() => {
-    if (isStaff) {
+    if (authReady && isAdmin) {
       void loadDashboard();
     }
-  }, [isStaff]);
+  }, [authReady, isAdmin]);
 
-  const handleFirstRunSetup = async (e: FormEvent) => {
-    e.preventDefault();
+  const handleGoogleAdminLogin = async () => {
     setAuthError('');
     setSubmittingAuth(true);
     try {
-      const res = await apiRequest<{ token: string; user: AuthSessionUser }>(
-        '/api/auth/setup-admin',
-        {
-          method: 'POST',
-          body: JSON.stringify({
-            passcode: setupPasscode,
-            studentAccessCode: setupStudentCode,
-          }),
-        },
-      );
-      setAuthToken(res.token);
-      setSetupPasscode('');
-      onAuthenticated(res.user);
-      onPublicDataChanged();
+      const nextUser = await signInWithGoogle();
+      if (nextUser.role !== 'admin') {
+        setAuthError(
+          `Signed in as ${nextUser.email}, which does not have Owner Admin access. Sign in with ${BOOTSTRAP_ADMIN_EMAIL}.`,
+        );
+      }
+      onAuthenticated(nextUser);
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Failed to initialize admin passcode.');
-    } finally {
-      setSubmittingAuth(false);
-    }
-  };
-
-  const handleStaffLogin = async (e: FormEvent) => {
-    e.preventDefault();
-    setAuthError('');
-    setSubmittingAuth(true);
-    try {
-      const res = await apiRequest<{ token: string; user: AuthSessionUser }>(
-        '/api/auth/staff-login',
-        {
-          method: 'POST',
-          body: JSON.stringify({ passcode: loginPasscode }),
-        },
-      );
-      setAuthToken(res.token);
-      setLoginPasscode('');
-      onAuthenticated(res.user);
-    } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Sign-in failed.');
+      setAuthError(err instanceof Error ? err.message : 'Google sign-in failed.');
     } finally {
       setSubmittingAuth(false);
     }
@@ -275,121 +248,70 @@ export function AdminPanel({
     }
   };
 
-  // --- Auth Screens ---
-  if (!isStaff) {
+  if (!authReady) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center px-4 py-12 bg-[#F8F7F0] text-sm text-[#174D32]">
+        Checking admin session...
+      </div>
+    );
+  }
+
+  // --- Auth Screen ---
+  if (!isAdmin || !user) {
     return (
       <div className="min-h-[75vh] flex items-center justify-center px-4 py-12 bg-[#F8F7F0]">
         <div className="max-w-md w-full bg-white border border-[#D3E0D6] rounded-md p-6 sm:p-8 space-y-6">
           <div className="flex flex-col items-center text-center space-y-2.5">
             <CollegeEmblem imageUrl={emblemImageUrl} size={56} />
             <h1 className="font-serif text-2xl font-bold text-[#174D32]">
-              {!hasAdmin && !adminEnvConfigured
-                ? 'Single Owner Setup'
-                : 'Owner Admin Login'}
+              Owner Admin Login
             </h1>
             <p className="text-xs text-[#4C6858]">
               Government Graduate College Ghakhar Mandi
             </p>
           </div>
 
-          {!backendAvailable ? (
-            <div className="bg-[#EAF2EC] border border-[#236641]/30 rounded-md p-4 text-xs text-[#174D32] space-y-2">
-              <p className="font-semibold">Static Hosting Mode (Admin Editing Offline)</p>
-              <p className="leading-relaxed">
-                This site is currently running on static hosting (such as GitHub Pages) without a
-                Node.js backend. Public pages remain live, while Admin Panel authentication and
-                live online content editing require deploying the repository on a Node.js host
-                (e.g. Render or Railway) or setting <code className="font-mono">VITE_API_BASE_URL</code>.
+          <p className="text-xs text-[#2D4437] text-center bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-3.5 leading-relaxed">
+            Sign in with the authorized owner Google account ({BOOTSTRAP_ADMIN_EMAIL}) to manage
+            students, attendance, marks, study materials, and public notices.
+          </p>
+
+          {user && user.role !== 'admin' && (
+            <div className="text-xs text-[#A66F52] bg-[#F8F7F0] border border-[#D3E0D6] rounded-md p-3 space-y-2">
+              <p>
+                You are currently signed in as <span className="font-semibold">{user.email}</span>{' '}
+                (student access).
               </p>
+              <button
+                type="button"
+                onClick={onLogout}
+                className="font-semibold text-[#174D32] underline"
+              >
+                Sign out and switch account
+              </button>
             </div>
-          ) : !hasAdmin && !adminEnvConfigured ? (
-            <form onSubmit={handleFirstRunSetup} className="space-y-3.5">
-              <p className="text-xs text-[#2D4437] bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-3 leading-relaxed">
-                Set your single-owner Admin Passcode below. Once saved, this setup locks permanently
-                and only this passcode can unlock the Admin Panel.
-              </p>
-              <div>
-                <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                  Admin Passcode (min. 6 characters)
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={setupPasscode}
-                  onChange={(e) => setSetupPasscode(e.target.value)}
-                  placeholder="Choose your private admin passcode"
-                  className="w-full px-3 py-2 text-sm border border-[#C6DACB] rounded-md"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                  Initial Shared BSCS Student Access Code (Optional)
-                </label>
-                <input
-                  type="password"
-                  value={setupStudentCode}
-                  onChange={(e) => setSetupStudentCode(e.target.value)}
-                  placeholder="Min. 4 characters (can also set later)"
-                  className="w-full px-3 py-2 text-sm border border-[#C6DACB] rounded-md"
-                />
-              </div>
-              {authError && (
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5">
-                  {authError}
-                </p>
-              )}
-              <button
-                type="submit"
-                disabled={submittingAuth}
-                className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold"
-              >
-                {submittingAuth ? 'Saving...' : 'Set Admin Passcode'}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleStaffLogin} className="space-y-4">
-              {user?.role === 'student' && (
-                <p className="text-xs text-[#A66F52] bg-[#F8F7F0] border border-[#D3E0D6] rounded-md p-3">
-                  You are currently signed in with a student session. Enter your Admin Passcode
-                  below to open the Admin Panel.
-                </p>
-              )}
-
-              <div>
-                <label
-                  htmlFor="admin-passcode-input"
-                  className="block text-xs font-semibold text-[#17281F] mb-1"
-                >
-                  Admin Passcode
-                </label>
-                <input
-                  id="admin-passcode-input"
-                  type="password"
-                  required
-                  value={loginPasscode}
-                  onChange={(e) => setLoginPasscode(e.target.value)}
-                  placeholder="Enter admin passcode"
-                  className="w-full px-3 py-2 text-sm border border-[#C6DACB] rounded-md"
-                />
-              </div>
-
-              {authError && (
-                <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5">
-                  {authError}
-                </p>
-              )}
-
-              <button
-                type="submit"
-                disabled={submittingAuth}
-                className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
-              >
-                <Lock className="w-4 h-4" aria-hidden="true" />
-                <span>{submittingAuth ? 'Verifying...' : 'Sign In with Admin Passcode'}</span>
-              </button>
-            </form>
           )}
+
+          {authError && (
+            <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md p-2.5">
+              {authError}
+            </p>
+          )}
+
+          <button
+            type="button"
+            disabled={submittingAuth}
+            onClick={() => void handleGoogleAdminLogin()}
+            className="w-full py-2.5 px-4 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+          >
+            <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+              <path
+                fill="currentColor"
+                d="M21.35 11.1h-9.18v2.73h5.25c-.23 1.44-1.69 4.22-5.25 4.22-3.16 0-5.73-2.61-5.73-5.85s2.57-5.85 5.73-5.85c1.8 0 3 .77 3.69 1.43l2.51-2.42C16.76 3.86 14.68 3 12.17 3 7.21 3 3.2 7.03 3.2 12s4.01 9 8.97 9c5.18 0 8.61-3.64 8.61-8.77 0-.59-.06-1.04-.14-1.48Z"
+              />
+            </svg>
+            <span>{submittingAuth ? 'Signing in...' : 'Sign in with Google'}</span>
+          </button>
 
           <div className="pt-3 border-t border-[#EAF2EC] flex items-center justify-between text-xs">
             <button
@@ -413,31 +335,12 @@ export function AdminPanel({
   }
 
   // --- Admin Operations ---
-  const handleSaveStudentCode = async (e: FormEvent) => {
-    e.preventDefault();
-    try {
-      await apiRequest('/api/admin/student-access-code', {
-        method: 'POST',
-        body: JSON.stringify({ accessCode: newStudentCode }),
-      });
-      setNewStudentCode('');
-      flashSuccess('Shared BSCS Student Portal access code updated.');
-      await loadDashboard();
-      onPublicDataChanged();
-    } catch (err) {
-      flashError(err);
-    }
-  };
-
   const handleUpdatePrivacy = async (
     directoryMode: 'consented_only' | 'names_only' | 'hidden',
     recordsMode: 'pin_or_consent' | 'pin_required' | 'overview_only',
   ) => {
     try {
-      await apiRequest('/api/admin/privacy', {
-        method: 'PUT',
-        body: JSON.stringify({ directoryMode, recordsMode }),
-      });
+      await updatePrivacySettings(user, directoryMode, recordsMode);
       flashSuccess('Student record privacy settings saved.');
       await loadDashboard();
     } catch (err) {
@@ -447,37 +350,29 @@ export function AdminPanel({
 
   const handleSaveStudent = async (e: FormEvent) => {
     e.preventDefault();
+    if (!data) return;
     try {
-      const payload = {
+      await saveStudentRecord(user, data.privacy, {
+        id: editingStudentId,
         rollNumber: stRoll,
         fullName: stName,
         semesterNumber: stSem,
         section: stSection,
         email: stEmail,
         phone: stPhone,
-        pin: stPin,
         consentDirectory: stConsentDir,
         consentAcademicDisplay: stConsentAcad,
-      };
-      if (editingStudentId) {
-        await apiRequest(`/api/admin/students/${editingStudentId}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
-        flashSuccess(`Updated student record for ${stName}.`);
-      } else {
-        await apiRequest('/api/admin/students', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        flashSuccess(`Added student ${stName} (${stRoll}).`);
-      }
+      });
+      flashSuccess(
+        editingStudentId
+          ? `Updated student record for ${stName}.`
+          : `Added student ${stName} (${stRoll}).`,
+      );
       setEditingStudentId(null);
       setStRoll('');
       setStName('');
       setStEmail('');
       setStPhone('');
-      setStPin('');
       setStConsentDir(false);
       setStConsentAcad(false);
       await loadDashboard();
@@ -494,7 +389,6 @@ export function AdminPanel({
     setStSection(st.section);
     setStEmail(st.email);
     setStPhone(st.phone);
-    setStPin('');
     setStConsentDir(st.consentDirectory);
     setStConsentAcad(st.consentAcademicDisplay);
   };
@@ -502,27 +396,16 @@ export function AdminPanel({
   const handleSaveSubject = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      const payload = {
+      await saveSubjectRecord(user, {
+        id: editingSubjectId,
         semesterNumber: subSem,
         code: subCode,
         name: subName,
         creditHours: subCredits,
         instructorName: subInstructor,
         description: subDesc,
-      };
-      if (editingSubjectId) {
-        await apiRequest(`/api/admin/subjects/${editingSubjectId}`, {
-          method: 'PUT',
-          body: JSON.stringify(payload),
-        });
-        flashSuccess(`Updated subject ${subCode}.`);
-      } else {
-        await apiRequest('/api/admin/subjects', {
-          method: 'POST',
-          body: JSON.stringify(payload),
-        });
-        flashSuccess(`Added subject ${subCode}.`);
-      }
+      });
+      flashSuccess(editingSubjectId ? `Updated subject ${subCode}.` : `Added subject ${subCode}.`);
       setEditingSubjectId(null);
       setSubCode('');
       setSubName('');
@@ -547,19 +430,18 @@ export function AdminPanel({
 
   const handleSaveAttendance = async (e: FormEvent) => {
     e.preventDefault();
+    if (!data) return;
+    const student = data.students.find((s) => s.id === attStudentId);
+    if (!student) {
+      flashError(new Error('Please select a valid student.'));
+      return;
+    }
     if (attPresent > attTotal) {
       flashError(new Error('Present classes cannot exceed total classes held.'));
       return;
     }
     try {
-      await apiRequest('/api/admin/attendance', {
-        method: 'POST',
-        body: JSON.stringify({
-          studentId: attStudentId,
-          totalClasses: attTotal,
-          presentClasses: attPresent,
-        }),
-      });
+      await saveAttendanceRecord(user, data.privacy, student, attTotal, attPresent);
       flashSuccess('Overall attendance record saved.');
       await loadDashboard();
     } catch (err) {
@@ -569,6 +451,12 @@ export function AdminPanel({
 
   const handleSaveMarks = async (e: FormEvent) => {
     e.preventDefault();
+    if (!data) return;
+    const student = data.students.find((s) => s.id === mkStudentId);
+    if (!student) {
+      flashError(new Error('Please select a valid student.'));
+      return;
+    }
     if (
       mkMidObt > mkMidMax ||
       mkFinObt > mkFinMax ||
@@ -580,22 +468,17 @@ export function AdminPanel({
       return;
     }
     try {
-      await apiRequest('/api/admin/marks', {
-        method: 'POST',
-        body: JSON.stringify({
-          studentId: mkStudentId,
-          subjectId: mkSubjectId,
-          midtermObtained: mkMidObt,
-          midtermMax: mkMidMax,
-          finalObtained: mkFinObt,
-          finalMax: mkFinMax,
-          assignmentsObtained: mkAssObt,
-          assignmentsMax: mkAssMax,
-          presentationsObtained: mkPresObt,
-          presentationsMax: mkPresMax,
-          quizzesObtained: mkQuizObt,
-          quizzesMax: mkQuizMax,
-        }),
+      await saveMarksRecord(user, data.privacy, student, mkSubjectId, {
+        midtermObtained: mkMidObt,
+        midtermMax: mkMidMax,
+        finalObtained: mkFinObt,
+        finalMax: mkFinMax,
+        assignmentsObtained: mkAssObt,
+        assignmentsMax: mkAssMax,
+        presentationsObtained: mkPresObt,
+        presentationsMax: mkPresMax,
+        quizzesObtained: mkQuizObt,
+        quizzesMax: mkQuizMax,
       });
       flashSuccess('Student marks saved.');
       await loadDashboard();
@@ -606,16 +489,17 @@ export function AdminPanel({
 
   const handleCreateAssignment = async (e: FormEvent) => {
     e.preventDefault();
+    const subject = data?.subjects.find((s) => s.id === assSubjectId);
+    if (!subject) {
+      flashError(new Error('Please select a subject.'));
+      return;
+    }
     try {
-      await apiRequest('/api/admin/assignments', {
-        method: 'POST',
-        body: JSON.stringify({
-          subjectId: assSubjectId,
-          title: assTitle,
-          dueDate: assDue,
-          totalMarks: assMarks,
-          description: assDesc,
-        }),
+      await createAssignmentRecord(user, subject, {
+        title: assTitle,
+        dueDate: assDue,
+        totalMarks: assMarks,
+        description: assDesc,
       });
       setAssTitle('');
       setAssDue('');
@@ -629,17 +513,18 @@ export function AdminPanel({
 
   const handleCreatePresentation = async (e: FormEvent) => {
     e.preventDefault();
+    const subject = data?.subjects.find((s) => s.id === presSubjectId);
+    if (!subject) {
+      flashError(new Error('Please select a subject.'));
+      return;
+    }
     try {
-      await apiRequest('/api/admin/presentations', {
-        method: 'POST',
-        body: JSON.stringify({
-          subjectId: presSubjectId,
-          topic: presTopic,
-          presenterOrGroup: presGroup,
-          scheduledDate: presDate,
-          maxMarks: presMarks,
-          notes: presNotes,
-        }),
+      await createPresentationRecord(user, subject, {
+        topic: presTopic,
+        presenterOrGroup: presGroup,
+        scheduledDate: presDate,
+        maxMarks: presMarks,
+        notes: presNotes,
       });
       setPresTopic('');
       setPresGroup('');
@@ -654,26 +539,25 @@ export function AdminPanel({
 
   const handleUploadMaterial = async (e: FormEvent) => {
     e.preventDefault();
-    if (!matFile) {
-      flashError(new Error('Please choose a PDF file to upload.'));
+    const subject = data?.subjects.find((s) => s.id === matSubjectId);
+    if (!subject) {
+      flashError(new Error('Please select a subject.'));
       return;
     }
     try {
-      const dataUrl = await readFileAsDataUrl(matFile);
-      await apiRequest('/api/admin/materials', {
-        method: 'POST',
-        body: JSON.stringify({
-          subjectId: matSubjectId,
-          title: matTitle,
-          description: matDesc,
-          fileName: matFile.name,
-          dataUrl,
-        }),
+      const dataUrl = matFile && !matExternalUrl.trim() ? await readFileAsDataUrl(matFile) : undefined;
+      await createMaterialRecord(user, subject, {
+        title: matTitle,
+        description: matDesc,
+        externalUrl: matExternalUrl,
+        file: matFile,
+        dataUrl,
       });
       setMatTitle('');
       setMatDesc('');
+      setMatExternalUrl('');
       setMatFile(null);
-      flashSuccess('PDF study material uploaded.');
+      flashSuccess('Study material saved.');
       await loadDashboard();
     } catch (err) {
       flashError(err);
@@ -683,15 +567,12 @@ export function AdminPanel({
   const handlePublishNotice = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await apiRequest('/api/admin/notices', {
-        method: 'POST',
-        body: JSON.stringify({
-          title: notTitle,
-          category: notCategory,
-          audience: notAudience,
-          body: notBody,
-          isPinned: notPinned,
-        }),
+      await createNoticeRecord(user, {
+        title: notTitle,
+        category: notCategory,
+        audience: notAudience,
+        body: notBody,
+        isPinned: notPinned,
       });
       setNotTitle('');
       setNotBody('');
@@ -708,37 +589,10 @@ export function AdminPanel({
     const sem = data?.semesters.find((s) => s.number === num);
     if (!sem) return;
     try {
-      await apiRequest(`/api/admin/semesters/${num}`, {
-        method: 'PUT',
-        body: JSON.stringify({
-          status: nextStatus,
-          title: sem.title,
-          academicSession: sem.academicSession,
-          description: sem.description,
-        }),
-      });
+      await updateSemesterStatus(user, sem, nextStatus);
       flashSuccess(`Semester 0${num} updated to ${nextStatus === 'active' ? 'Active' : 'Coming Soon'}.`);
       await loadDashboard();
       onPublicDataChanged();
-    } catch (err) {
-      flashError(err);
-    }
-  };
-
-  const handleUploadSiteImage = async (
-    e: ChangeEvent<HTMLInputElement>,
-    field: 'principalPhotoUrl' | 'emblemImageUrl',
-  ) => {
-    const file = e.target.files?.[0];
-    if (!file || !contentDraft) return;
-    try {
-      const dataUrl = await readFileAsDataUrl(file);
-      const res = await apiRequest<{ url: string }>('/api/admin/upload-image', {
-        method: 'POST',
-        body: JSON.stringify({ dataUrl }),
-      });
-      setContentDraft({ ...contentDraft, [field]: res.url });
-      flashSuccess('Image uploaded. Click "Save Website Content" to publish.');
     } catch (err) {
       flashError(err);
     }
@@ -748,11 +602,8 @@ export function AdminPanel({
     e.preventDefault();
     if (!contentDraft) return;
     try {
-      await apiRequest('/api/admin/site-content', {
-        method: 'PUT',
-        body: JSON.stringify(contentDraft),
-      });
-      flashSuccess('College website content and placeholders updated.');
+      await saveSiteContentRecord(user, contentDraft);
+      flashSuccess('College website content updated.');
       await loadDashboard();
       onPublicDataChanged();
     } catch (err) {
@@ -760,7 +611,7 @@ export function AdminPanel({
     }
   };
 
-  const adminTabs: { id: AdminTab; label: string; icon: typeof Users; adminOnly?: boolean }[] = [
+  const adminTabs: { id: AdminTab; label: string; icon: typeof Users }[] = [
     { id: 'overview', label: 'Security & Privacy', icon: Shield },
     { id: 'students', label: 'Students', icon: Users },
     { id: 'subjects', label: 'Subjects', icon: BookOpen },
@@ -769,7 +620,7 @@ export function AdminPanel({
     { id: 'tasks', label: 'Assignments & Pres.', icon: ClipboardList },
     { id: 'materials', label: 'PDF Notes', icon: FileText },
     { id: 'notices', label: 'Announcements', icon: Megaphone },
-    { id: 'semesters', label: 'Semesters (01–08)', icon: Layers, adminOnly: true },
+    { id: 'semesters', label: 'Semesters (01–08)', icon: Layers },
     { id: 'content', label: 'Website Content', icon: Settings },
     { id: 'audit', label: 'Audit Log', icon: History },
   ];
@@ -786,8 +637,8 @@ export function AdminPanel({
             GGC Ghakhar Mandi — BSCS Admin Panel
           </h1>
           <p className="text-xs text-[#4C6858]">
-            Signed in as <span className="font-semibold text-[#17281F]">{user?.name}</span> (
-            {user?.email})
+            Signed in as <span className="font-semibold text-[#17281F]">{user.name}</span> (
+            {user.email})
           </p>
         </div>
         <div className="flex flex-wrap gap-2.5 shrink-0">
@@ -842,128 +693,85 @@ export function AdminPanel({
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Sidebar */}
           <aside className="lg:col-span-3 bg-white border border-[#D3E0D6] rounded-md p-3 space-y-1">
-            {adminTabs
-              .filter((t) => !t.adminOnly || isAdmin)
-              .map((item) => {
-                const Icon = item.icon;
-                const active = tab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setTab(item.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium text-left transition-colors ${
-                      active
-                        ? 'bg-[#174D32] text-white'
-                        : 'text-[#17281F] hover:bg-[#EAF2EC] hover:text-[#174D32]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+            {adminTabs.map((item) => {
+              const Icon = item.icon;
+              const active = tab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setTab(item.id)}
+                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-md text-sm font-medium text-left transition-colors ${
+                    active
+                      ? 'bg-[#174D32] text-white'
+                      : 'text-[#17281F] hover:bg-[#EAF2EC] hover:text-[#174D32]'
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
           </aside>
 
           {/* Main Admin Tab Area */}
           <div className="lg:col-span-9 space-y-6">
             {/* SECURITY & PRIVACY */}
             {tab === 'overview' && (
-              <div className="space-y-6">
-                <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
-                  <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    Shared BSCS Student Portal Access Code
-                  </h2>
-                  <p className="text-xs text-[#4C6858]">
-                    Status:{' '}
-                    <span className="font-semibold text-[#174D32]">
-                      {data.studentCodeConfigured
-                        ? 'Configured & Active (Hashed on Server)'
-                        : 'Not Yet Configured — Set below to open Student Portal'}
-                    </span>
-                  </p>
-                  {isAdmin ? (
-                    <form onSubmit={handleSaveStudentCode} className="flex flex-col sm:flex-row gap-3">
-                      <input
-                        type="password"
-                        required
-                        minLength={4}
-                        value={newStudentCode}
-                        onChange={(e) => setNewStudentCode(e.target.value)}
-                        placeholder="Enter new shared BSCS student access code (min 4 chars)"
-                        className="flex-1 px-3 py-2 text-sm border border-[#C6DACB] rounded-md"
-                      />
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold whitespace-nowrap"
-                      >
-                        Save Access Code
-                      </button>
-                    </form>
-                  ) : (
-                    <p className="text-xs text-[#4C6858]">
-                      Only an Administrator account can modify the shared Student Portal access code.
-                    </p>
-                  )}
-                </section>
+              <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
+                <h2 className="font-serif text-xl font-bold text-[#174D32]">
+                  Student Record Privacy & Consent Controls
+                </h2>
+                <p className="text-xs text-[#4C6858] leading-relaxed">
+                  Control what students see after signing in with Google. Individual marks and
+                  attendance remain private to each student&apos;s linked Google email unless you
+                  enable class display consent.
+                </p>
 
-                <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
-                  <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    Student Record Privacy & Consent Controls
-                  </h2>
-                  <p className="text-xs text-[#4C6858] leading-relaxed">
-                    Control what students see after entering the shared class code. Individual
-                    marks and attendance remain private by default unless students verify with
-                    their personal PIN or provide explicit consent.
-                  </p>
-
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                    <div>
-                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                        Student Directory Visibility
-                      </label>
-                      <select
-                        disabled={!isAdmin}
-                        value={data.privacy.directoryMode}
-                        onChange={(e) =>
-                          void handleUpdatePrivacy(
-                            e.target.value as 'consented_only' | 'names_only' | 'hidden',
-                            data.privacy.recordsMode,
-                          )
-                        }
-                        className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
-                      >
-                        <option value="consented_only">Consented Students Only (Default)</option>
-                        <option value="names_only">All Roll Numbers & Names (No Email/Phone)</option>
-                        <option value="hidden">Hidden from Shared Portal</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                        Individual Marks & Attendance Policy
-                      </label>
-                      <select
-                        disabled={!isAdmin}
-                        value={data.privacy.recordsMode}
-                        onChange={(e) =>
-                          void handleUpdatePrivacy(
-                            data.privacy.directoryMode,
-                            e.target.value as 'pin_or_consent' | 'pin_required' | 'overview_only',
-                          )
-                        }
-                        className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
-                      >
-                        <option value="pin_or_consent">
-                          Personal Roll+PIN Verification OR Student Consent
-                        </option>
-                        <option value="pin_required">Strictly Personal Roll+PIN Required</option>
-                        <option value="overview_only">Class Averages Only</option>
-                      </select>
-                    </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-semibold text-[#17281F] mb-1">
+                      Student Directory Visibility
+                    </label>
+                    <select
+                      value={data.privacy.directoryMode}
+                      onChange={(e) =>
+                        void handleUpdatePrivacy(
+                          e.target.value as 'consented_only' | 'names_only' | 'hidden',
+                          data.privacy.recordsMode,
+                        )
+                      }
+                      className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
+                    >
+                      <option value="consented_only">Consented Students Only (Default)</option>
+                      <option value="names_only">All Roll Numbers & Names (No Email/Phone)</option>
+                      <option value="hidden">Hidden from Shared Portal</option>
+                    </select>
                   </div>
-                </section>
-              </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-[#17281F] mb-1">
+                      Individual Marks & Attendance Policy
+                    </label>
+                    <select
+                      value={data.privacy.recordsMode}
+                      onChange={(e) =>
+                        void handleUpdatePrivacy(
+                          data.privacy.directoryMode,
+                          e.target.value as 'pin_or_consent' | 'pin_required' | 'overview_only',
+                        )
+                      }
+                      className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
+                    >
+                      <option value="pin_or_consent">
+                        Linked Google Email OR Student Consent
+                      </option>
+                      <option value="pin_required">Strictly Linked Google Email Only</option>
+                      <option value="overview_only">Class Counts Only</option>
+                    </select>
+                  </div>
+                </div>
+              </section>
             )}
 
             {/* STUDENTS CRUD */}
@@ -984,7 +792,8 @@ export function AdminPanel({
                           setEditingStudentId(null);
                           setStRoll('');
                           setStName('');
-                          setStPin('');
+                          setStEmail('');
+                          setStPhone('');
                         }}
                         className="text-xs text-[#A66F52] underline"
                       >
@@ -1034,21 +843,14 @@ export function AdminPanel({
                       type="email"
                       value={stEmail}
                       onChange={(e) => setStEmail(e.target.value)}
-                      placeholder="Email (Private, Admin Only)"
-                      className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                      placeholder="Google Email (Links student records)"
+                      className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                     />
                     <input
                       type="text"
                       value={stPhone}
                       onChange={(e) => setStPhone(e.target.value)}
                       placeholder="Phone (Private, Admin Only)"
-                      className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
-                    />
-                    <input
-                      type="password"
-                      value={stPin}
-                      onChange={(e) => setStPin(e.target.value)}
-                      placeholder={editingStudentId ? 'New Student PIN (optional)' : 'Student PIN (min 4 chars)'}
                       className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                     />
                   </div>
@@ -1096,7 +898,7 @@ export function AdminPanel({
                             <th className="py-2 pr-3">Roll No.</th>
                             <th className="py-2 pr-3">Name</th>
                             <th className="py-2 pr-3">Sem / Sec</th>
-                            <th className="py-2 pr-3">PIN / Consent</th>
+                            <th className="py-2 pr-3">Consent</th>
                             <th className="py-2 text-right">Actions</th>
                           </tr>
                         </thead>
@@ -1106,12 +908,18 @@ export function AdminPanel({
                               <td className="py-2.5 pr-3 font-mono text-xs text-[#174D32]">
                                 {st.rollNumber}
                               </td>
-                              <td className="py-2.5 pr-3 font-medium">{st.fullName}</td>
+                              <td className="py-2.5 pr-3 font-medium">
+                                {st.fullName}
+                                {st.email && (
+                                  <span className="block text-[11px] font-normal text-[#6B7E72]">
+                                    {st.email}
+                                  </span>
+                                )}
+                              </td>
                               <td className="py-2.5 pr-3 text-xs text-[#4C6858]">
                                 Sem 0{st.semesterNumber} · {st.section}
                               </td>
                               <td className="py-2.5 pr-3 text-xs text-[#4C6858]">
-                                {st.hasPin ? 'PIN Set' : 'No PIN'} ·{' '}
                                 {st.consentDirectory ? 'Dir OK' : 'Dir Private'}
                               </td>
                               <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
@@ -1128,9 +936,11 @@ export function AdminPanel({
                                     setConfirmDelete({
                                       label: `student ${st.fullName} (${st.rollNumber}) and all linked attendance/marks`,
                                       onConfirm: () =>
-                                        apiRequest(`/api/admin/students/${st.id}`, {
-                                          method: 'DELETE',
-                                        }),
+                                        deleteStudentRecord(
+                                          user,
+                                          st.id,
+                                          `${st.rollNumber} — ${st.fullName}`,
+                                        ),
                                     })
                                   }
                                   className="text-xs font-semibold text-red-700 hover:underline"
@@ -1269,9 +1079,7 @@ export function AdminPanel({
                               setConfirmDelete({
                                 label: `subject ${sub.code} (${sub.name})`,
                                 onConfirm: () =>
-                                  apiRequest(`/api/admin/subjects/${sub.id}`, {
-                                    method: 'DELETE',
-                                  }),
+                                  deleteSubjectRecord(user, sub.id, `${sub.code} — ${sub.name}`),
                               })
                             }
                             className="font-semibold text-red-700 hover:underline"
@@ -1387,10 +1195,7 @@ export function AdminPanel({
                                 onClick={() =>
                                   setConfirmDelete({
                                     label: 'this attendance record',
-                                    onConfirm: () =>
-                                      apiRequest(`/api/admin/attendance/${att.id}`, {
-                                        method: 'DELETE',
-                                      }),
+                                    onConfirm: () => deleteAttendanceRecord(user, att.id),
                                   })
                                 }
                                 className="text-red-700 hover:underline font-sans font-semibold"
@@ -1600,10 +1405,7 @@ export function AdminPanel({
                                 onClick={() =>
                                   setConfirmDelete({
                                     label: 'this marks entry',
-                                    onConfirm: () =>
-                                      apiRequest(`/api/admin/marks/${m.id}`, {
-                                        method: 'DELETE',
-                                      }),
+                                    onConfirm: () => deleteMarksRecord(user, m.id),
                                   })
                                 }
                                 className="text-red-700 font-semibold hover:underline"
@@ -1702,10 +1504,7 @@ export function AdminPanel({
                           onClick={() =>
                             setConfirmDelete({
                               label: `assignment "${a.title}"`,
-                              onConfirm: () =>
-                                apiRequest(`/api/admin/assignments/${a.id}`, {
-                                  method: 'DELETE',
-                                }),
+                              onConfirm: () => deleteAssignmentRecord(user, a.id, a.title),
                             })
                           }
                           className="text-red-700 font-semibold hover:underline"
@@ -1805,10 +1604,7 @@ export function AdminPanel({
                           onClick={() =>
                             setConfirmDelete({
                               label: `presentation "${p.topic}"`,
-                              onConfirm: () =>
-                                apiRequest(`/api/admin/presentations/${p.id}`, {
-                                  method: 'DELETE',
-                                }),
+                              onConfirm: () => deletePresentationRecord(user, p.id, p.topic),
                             })
                           }
                           className="text-red-700 font-semibold hover:underline"
@@ -1830,8 +1626,12 @@ export function AdminPanel({
                   className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4"
                 >
                   <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    Upload PDF Lecture Notes
+                    Add PDF Lecture Notes
                   </h2>
+                  <p className="text-xs text-[#4C6858]">
+                    For large files (unlimited size, free forever), paste a Google Drive or direct
+                    PDF link. You can also upload small PDFs under 650 KB directly.
+                  </p>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <select
                       required
@@ -1860,14 +1660,20 @@ export function AdminPanel({
                       placeholder="Short description (optional)"
                       className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                     />
+                    <input
+                      type="url"
+                      value={matExternalUrl}
+                      onChange={(e) => setMatExternalUrl(e.target.value)}
+                      placeholder="Google Drive or PDF link (https://...)"
+                      className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                    />
                     <div className="sm:col-span-2">
                       <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                        Select PDF File (Max 10 MB)
+                        Or Upload Small PDF File (Max 650 KB)
                       </label>
                       <input
                         type="file"
                         accept="application/pdf,.pdf"
-                        required
                         onChange={(e) => setMatFile(e.target.files?.[0] || null)}
                         className="text-sm text-[#4C6858]"
                       />
@@ -1878,7 +1684,7 @@ export function AdminPanel({
                     className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold"
                   >
                     <Upload className="w-4 h-4" aria-hidden="true" />
-                    <span>Upload PDF Notes</span>
+                    <span>Save Study Material</span>
                   </button>
                 </form>
 
@@ -1895,8 +1701,10 @@ export function AdminPanel({
                           <div>
                             <p className="font-semibold text-[#17281F]">{m.title}</p>
                             <p className="text-xs text-[#4C6858]">
-                              {m.fileName} · {formatBytes(m.fileSizeBytes)} · Uploaded{' '}
-                              {formatDate(m.uploadedAt)}
+                              {m.storageType === 'external_url'
+                                ? 'External Link'
+                                : `${m.fileName} · ${formatBytes(m.fileSizeBytes)}`}{' '}
+                              · Uploaded {formatDate(m.uploadedAt)}
                             </p>
                           </div>
                           <button
@@ -1904,10 +1712,7 @@ export function AdminPanel({
                             onClick={() =>
                               setConfirmDelete({
                                 label: `PDF "${m.title}"`,
-                                onConfirm: () =>
-                                  apiRequest(`/api/admin/materials/${m.id}`, {
-                                    method: 'DELETE',
-                                  }),
+                                onConfirm: () => deleteMaterialRecord(user, m),
                               })
                             }
                             className="text-xs font-semibold text-red-700 hover:underline"
@@ -2008,8 +1813,7 @@ export function AdminPanel({
                           onClick={() =>
                             setConfirmDelete({
                               label: `notice "${n.title}"`,
-                              onConfirm: () =>
-                                apiRequest(`/api/admin/notices/${n.id}`, { method: 'DELETE' }),
+                              onConfirm: () => deleteNoticeRecord(user, n.id, n.title),
                             })
                           }
                           className="text-xs font-semibold text-red-700 hover:underline shrink-0"
@@ -2023,8 +1827,8 @@ export function AdminPanel({
               </div>
             )}
 
-            {/* SEMESTERS (Admin only) */}
-            {tab === 'semesters' && isAdmin && (
+            {/* SEMESTERS */}
+            {tab === 'semesters' && (
               <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
                 <div>
                   <h2 className="font-serif text-xl font-bold text-[#174D32]">
@@ -2091,12 +1895,10 @@ export function AdminPanel({
                     Edit College Content & Official Verification
                   </h2>
                   <p className="text-xs text-[#4C6858]">
-                    Replace editable placeholders with verified college details or upload the official
-                    prospectus emblem.
+                    Replace editable placeholders with verified college details.
                   </p>
                 </div>
 
-                {/* Contact & College Profile */}
                 <div className="space-y-3 border-b border-[#EAF2EC] pb-5">
                   <h3 className="font-serif text-base font-bold text-[#174D32]">
                     Contact & Institution Details
@@ -2138,17 +1940,15 @@ export function AdminPanel({
                       placeholder="College History"
                       className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                     />
-                    <div className="sm:col-span-2">
-                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                        Upload Official Prospectus Emblem (PNG/JPG/WEBP)
-                      </label>
-                      <input
-                        type="file"
-                        accept="image/png,image/jpeg,image/webp"
-                        onChange={(e) => void handleUploadSiteImage(e, 'emblemImageUrl')}
-                        className="text-xs"
-                      />
-                    </div>
+                    <input
+                      type="text"
+                      value={contentDraft.emblemImageUrl}
+                      onChange={(e) =>
+                        setContentDraft({ ...contentDraft, emblemImageUrl: e.target.value })
+                      }
+                      placeholder="Custom Emblem Image URL (leave blank for default crest)"
+                      className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                    />
                   </div>
                   <label className="inline-flex items-center gap-2 text-xs text-[#2D4437]">
                     <input

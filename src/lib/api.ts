@@ -1,4 +1,14 @@
-let authToken: string | null = null;
+const TOKEN_STORAGE_KEY = 'ggc_portal_auth_token';
+
+function readStoredToken(): string | null {
+  try {
+    return typeof window !== 'undefined' ? window.sessionStorage.getItem(TOKEN_STORAGE_KEY) : null;
+  } catch {
+    return null;
+  }
+}
+
+let authToken: string | null = readStoredToken();
 
 const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/+$/, '');
 
@@ -23,6 +33,17 @@ export function resolveAssetUrl(url: string): string {
 
 export function setAuthToken(token: string | null): void {
   authToken = token;
+  try {
+    if (typeof window !== 'undefined') {
+      if (token) {
+        window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+      } else {
+        window.sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // Ignore storage quota / privacy mode errors
+  }
 }
 
 export function getAuthToken(): string | null {
