@@ -272,6 +272,17 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["uid", "label", "createdAt"]
+    },
+    "AttendanceConfig": {
+      "title": "AttendanceConfig",
+      "description": "Shared Google Sheet link configuration for BSCS student attendance.",
+      "type": "object",
+      "properties": {
+        "sheetUrl": { "type": "string", "maxLength": 1000 },
+        "title": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["sheetUrl", "title", "updatedAt"]
     }
   },
   "firestore": {
@@ -282,6 +293,10 @@
     "/config/portal": {
       "schema": { "$ref": "#/entities/PortalConfig" },
       "description": "Portal privacy settings and aggregate counts."
+    },
+    "/config/attendance": {
+      "schema": { "$ref": "#/entities/AttendanceConfig" },
+      "description": "Google Sheet URL configuration for BSCS attendance."
     },
     "/semesters/{semesterId}": {
       "schema": { "$ref": "#/entities/Semester" },

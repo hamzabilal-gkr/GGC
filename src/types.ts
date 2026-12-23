@@ -118,6 +118,12 @@ export interface AttendanceRecord {
   updatedAt: string;
 }
 
+export interface AttendanceSheetConfig {
+  sheetUrl: string;
+  title: string;
+  updatedAt: string;
+}
+
 export interface MarksRecord {
   id: string;
   studentId: string;
@@ -238,6 +244,7 @@ export interface StudentPortalDashboardPayload {
   };
   consentedAttendance: AttendanceRecord[];
   consentedMarks: MarksRecord[];
+  attendanceSheet: AttendanceSheetConfig;
   assignments: AssignmentItem[];
   presentations: PresentationItem[];
   materials: StudyMaterial[];
@@ -252,6 +259,7 @@ export interface AdminDashboardPayload {
   subjects: Subject[];
   students: StudentAdminRecord[];
   attendance: AttendanceRecord[];
+  attendanceSheet: AttendanceSheetConfig;
   marks: MarksRecord[];
   assignments: AssignmentItem[];
   presentations: PresentationItem[];

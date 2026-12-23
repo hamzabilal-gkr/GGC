@@ -4,6 +4,7 @@ import {
   BookOpen,
   CheckCircle2,
   ClipboardList,
+  ExternalLink,
   FileText,
   History,
   Layers,
@@ -23,7 +24,6 @@ import {
   createNoticeRecord,
   createPresentationRecord,
   deleteAssignmentRecord,
-  deleteAttendanceRecord,
   deleteMarksRecord,
   deleteMaterialRecord,
   deleteNoticeRecord,
@@ -31,7 +31,7 @@ import {
   deleteStudentRecord,
   deleteSubjectRecord,
   loadAdminDashboard,
-  saveAttendanceRecord,
+  saveAttendanceSheetConfig,
   saveMarksRecord,
   saveSiteContentRecord,
   saveStudentRecord,
@@ -192,10 +192,10 @@ export function AdminPanel({
   const [subInstructor, setSubInstructor] = useState('');
   const [subDesc, setSubDesc] = useState('');
 
-  // Attendance form state
-  const [attStudentId, setAttStudentId] = useState('');
-  const [attTotal, setAttTotal] = useState(20);
-  const [attPresent, setAttPresent] = useState(18);
+  // Attendance Google Sheet link state
+  const [attSheetUrl, setAttSheetUrl] = useState('');
+  const [attSheetTitle, setAttSheetTitle] = useState('BSCS Attendance Sheet');
+  const [savingAttSheet, setSavingAttSheet] = useState(false);
 
   // Marks form state
   const [mkStudentId, setMkStudentId] = useState('');
@@ -260,6 +260,8 @@ export function AdminPanel({
       const payload = await loadAdminDashboard();
       setData(payload);
       setContentDraft(payload.siteContent);
+      setAttSheetUrl(payload.attendanceSheet.sheetUrl || '');
+      setAttSheetTitle(payload.attendanceSheet.title || 'BSCS Attendance Sheet');
       if (payload.subjects.length > 0) {
         const firstSubId = payload.subjects[0].id;
         setMkSubjectId((prev) => prev || firstSubId);
@@ -269,7 +271,6 @@ export function AdminPanel({
       }
       if (payload.students.length > 0) {
         const firstStId = payload.students[0].id;
-        setAttStudentId((prev) => prev || firstStId);
         setMkStudentId((prev) => prev || firstStId);
       }
     } catch (err) {
@@ -502,24 +503,38 @@ export function AdminPanel({
     setSubDesc(sub.description);
   };
 
-  const handleSaveAttendance = async (e: FormEvent) => {
+  const handleSaveAttendanceSheet = async (e: FormEvent) => {
     e.preventDefault();
-    if (!data) return;
-    const student = data.students.find((s) => s.id === attStudentId);
-    if (!student) {
-      flashError(new Error('Please select a valid student.'));
-      return;
-    }
-    if (attPresent > attTotal) {
-      flashError(new Error('Present classes cannot exceed total classes held.'));
-      return;
-    }
+    setSavingAttSheet(true);
     try {
-      await saveAttendanceRecord(user, student, attTotal, attPresent);
-      flashSuccess('Overall attendance record saved.');
+      await saveAttendanceSheetConfig(user, {
+        sheetUrl: attSheetUrl,
+        title: attSheetTitle,
+      });
+      flashSuccess(
+        attSheetUrl.trim()
+          ? 'Google Sheet attendance link saved.'
+          : 'Attendance sheet link removed.',
+      );
       await loadDashboard();
     } catch (err) {
       flashError(err);
+    } finally {
+      setSavingAttSheet(false);
+    }
+  };
+
+  const handleClearAttendanceSheet = async () => {
+    setSavingAttSheet(true);
+    try {
+      await saveAttendanceSheetConfig(user, { sheetUrl: '', title: attSheetTitle });
+      setAttSheetUrl('');
+      flashSuccess('Attendance sheet link removed.');
+      await loadDashboard();
+    } catch (err) {
+      flashError(err);
+    } finally {
+      setSavingAttSheet(false);
     }
   };
 
@@ -1140,117 +1155,93 @@ export function AdminPanel({
             {tab === 'attendance' && (
               <div className="space-y-6">
                 <form
-                  onSubmit={handleSaveAttendance}
+                  onSubmit={(e) => void handleSaveAttendanceSheet(e)}
                   className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4"
                 >
-                  <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    Record or Update Overall Student Attendance
-                  </h2>
-                  {data.students.length === 0 ? (
-                    <p className="text-sm text-[#4C6858]">
-                      Add at least one student first before recording attendance.
+                  <div>
+                    <h2 className="font-serif text-xl font-bold text-[#174D32]">
+                      Google Sheet Attendance Link
+                    </h2>
+                    <p className="text-xs text-[#4C6858] mt-1">
+                      Paste your Google Sheet link here. Students opening the Attendance section in
+                      the portal will click this link to open Google Sheets directly.
                     </p>
-                  ) : (
-                    <>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                        <select
-                          required
-                          value={attStudentId}
-                          onChange={(e) => setAttStudentId(e.target.value)}
-                          className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
+                        Sheet Title (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={attSheetTitle}
+                        onChange={(e) => setAttSheetTitle(e.target.value)}
+                        placeholder="BSCS Attendance Sheet"
+                        className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-[#17281F] mb-1">
+                        Google Sheet URL
+                      </label>
+                      <input
+                        type="url"
+                        required
+                        value={attSheetUrl}
+                        onChange={(e) => setAttSheetUrl(e.target.value)}
+                        placeholder="https://docs.google.com/spreadsheets/d/..."
+                        className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="submit"
+                      disabled={savingAttSheet}
+                      className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold"
+                    >
+                      {savingAttSheet ? 'Saving...' : 'Save Attendance Link'}
+                    </button>
+
+                    {data.attendanceSheet.sheetUrl && (
+                      <>
+                        <a
+                          href={data.attendanceSheet.sheetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-md border border-[#174D32] text-[#174D32] hover:bg-[#EAF2EC] text-sm font-semibold"
                         >
-                          {data.students.map((st) => (
-                            <option key={st.id} value={st.id}>
-                              {st.rollNumber} — {st.fullName}
-                            </option>
-                          ))}
-                        </select>
-                        <div>
-                          <label className="block text-[11px] text-[#4C6858] mb-0.5">
-                            Total Classes
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={1000}
-                            required
-                            value={attTotal}
-                            onChange={(e) => setAttTotal(Number(e.target.value))}
-                            className="w-full px-3 py-1.5 text-sm border border-[#D3E0D6] rounded-md"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-[11px] text-[#4C6858] mb-0.5">
-                            Present Classes
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={attTotal}
-                            required
-                            value={attPresent}
-                            onChange={(e) => setAttPresent(Number(e.target.value))}
-                            className="w-full px-3 py-1.5 text-sm border border-[#D3E0D6] rounded-md"
-                          />
-                        </div>
-                      </div>
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold"
-                      >
-                        Save Attendance
-                      </button>
-                    </>
-                  )}
+                          <span>Open Current Sheet</span>
+                          <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                        </a>
+                        <button
+                          type="button"
+                          disabled={savingAttSheet}
+                          onClick={() => void handleClearAttendanceSheet()}
+                          className="px-3 py-2 rounded-md border border-red-200 text-red-700 hover:bg-red-50 text-xs font-semibold"
+                        >
+                          Remove Link
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </form>
 
-                <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-3">
-                  <h3 className="font-serif text-lg font-bold text-[#174D32]">
-                    Recorded Attendance ({data.attendance.length})
-                  </h3>
-                  {data.attendance.length === 0 ? (
-                    <p className="text-sm text-[#4C6858]">No attendance records entered yet.</p>
-                  ) : (
-                    <div className="divide-y divide-[#EAF2EC] text-sm">
-                      {data.attendance.map((att) => {
-                        const st = data.students.find((s) => s.id === att.studentId);
-                        const pct =
-                          att.totalClasses > 0
-                            ? Math.round((att.presentClasses / att.totalClasses) * 1000) / 10
-                            : 0;
-                        return (
-                          <div key={att.id} className="py-2.5 flex items-center justify-between gap-4">
-                            <div>
-                              <span className="font-medium text-[#17281F]">
-                                {st ? `${st.rollNumber} — ${st.fullName}` : att.studentId}
-                              </span>
-                              <span className="text-xs text-[#4C6858] ml-2">
-                                (Overall · Semester 0{att.semesterNumber})
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-4 font-mono text-xs tabular-nums">
-                              <span>
-                                {att.presentClasses}/{att.totalClasses} ({pct}%)
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setConfirmDelete({
-                                    label: 'this attendance record',
-                                    onConfirm: () => deleteAttendanceRecord(user, att.id),
-                                  })
-                                }
-                                className="text-red-700 hover:underline font-sans font-semibold"
-                              >
-                                Delete
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </section>
+                {data.attendanceSheet.sheetUrl && (
+                  <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-2">
+                    <h3 className="font-serif text-lg font-bold text-[#174D32]">
+                      Active Attendance Link
+                    </h3>
+                    <p className="text-sm font-medium text-[#17281F]">
+                      {data.attendanceSheet.title}
+                    </p>
+                    <p className="text-xs text-[#4C6858] break-all">
+                      {data.attendanceSheet.sheetUrl}
+                    </p>
+                  </section>
+                )}
               </div>
             )}
 

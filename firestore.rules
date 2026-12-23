@@ -111,6 +111,15 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidAttendanceConfig(data) {
+      return data.keys().hasAll(['sheetUrl', 'title', 'updatedAt'])
+        && data.keys().hasOnly(['sheetUrl', 'title', 'updatedAt'])
+        && isStringBounded(data.sheetUrl, 1000)
+        && (data.sheetUrl == '' || data.sheetUrl.matches('^https?://.*'))
+        && isStringBounded(data.title, 160)
+        && data.updatedAt == request.time;
+    }
+
     function isValidSemester(data) {
       return data.keys().hasAll([
           'number', 'title', 'status', 'academicSession', 'description', 'updatedAt'
@@ -399,6 +408,14 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'directoryMode', 'recordsMode', 'totalEnrolledStudents', 'totalMaterials', 'updatedAt'
         ]);
+      allow delete: if false;
+    }
+
+    match /config/attendance {
+      allow get: if isAdmin() || isPortalMember();
+      allow list: if false;
+      allow create: if isAdmin() && isValidAttendanceConfig(incoming());
+      allow update: if isAdmin() && isValidAttendanceConfig(incoming());
       allow delete: if false;
     }
 

@@ -26,6 +26,7 @@ import type {
   AdminDashboardPayload,
   AssignmentItem,
   AttendanceRecord,
+  AttendanceSheetConfig,
   AuditLogEntry,
   AuthSessionUser,
   MarksRecord,
@@ -103,6 +104,16 @@ function computeDirectoryVisible(): boolean {
 
 function computeRecordVisible(): boolean {
   return true;
+}
+
+function mapAttendanceSheet(data?: DocumentData | null): AttendanceSheetConfig {
+  const rawUrl = String(data?.sheetUrl || '').trim();
+  const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+  return {
+    sheetUrl: safeUrl,
+    title: String(data?.title || 'BSCS Attendance Sheet').trim() || 'BSCS Attendance Sheet',
+    updatedAt: data?.updatedAt ? toIsoString(data.updatedAt) : '',
+  };
 }
 
 // --- Auth Helpers ---
@@ -591,6 +602,7 @@ export async function loadStudentPortalDashboard(
   try {
     const [
       portalSnap,
+      attendanceConfigSnap,
       semSnap,
       subSnap,
       assignmentsSnap,
@@ -599,6 +611,7 @@ export async function loadStudentPortalDashboard(
       classNoticesSnap,
     ] = await Promise.all([
       getDoc(doc(db, 'config', 'portal')),
+      getDoc(doc(db, 'config', 'attendance')),
       getDocs(query(collection(db, 'semesters'), limit(20))),
       getDocs(query(collection(db, 'subjects'), limit(100))),
       getDocs(query(collection(db, 'assignments'), where('audience', '==', 'bscs_portal'), limit(100))),
@@ -608,6 +621,9 @@ export async function loadStudentPortalDashboard(
     ]);
 
     const portalData = portalSnap.exists() ? portalSnap.data() : null;
+    const attendanceSheet = mapAttendanceSheet(
+      attendanceConfigSnap.exists() ? attendanceConfigSnap.data() : null,
+    );
     const privacy: PortalPrivacySettings = {
       directoryMode:
         portalData?.directoryMode === 'names_only' || portalData?.directoryMode === 'hidden'
@@ -620,27 +636,23 @@ export async function loadStudentPortalDashboard(
     };
 
     let directory: StudentPublicProfile[] = [];
-    let consentedAttendance: AttendanceRecord[] = [];
+    const consentedAttendance: AttendanceRecord[] = [];
     let consentedMarks: MarksRecord[] = [];
 
     if (isAdmin) {
-      const [allSt, allAtt, allMk] = await Promise.all([
+      const [allSt, allMk] = await Promise.all([
         getDocs(query(collection(db, 'students'), limit(200))),
-        getDocs(query(collection(db, 'attendance'), limit(200))),
         getDocs(query(collection(db, 'marks'), limit(200))),
       ]);
       directory = allSt.docs.map((d) => mapStudentPublic(d.data()));
-      consentedAttendance = allAtt.docs.map((d) => mapAttendance(d.data()));
       consentedMarks = allMk.docs.map((d) => mapMarks(d.data()));
     } else {
-      const [dirSnap, attVisSnap, mkVisSnap] = await Promise.all([
+      const [dirSnap, mkVisSnap] = await Promise.all([
         getDocs(query(collection(db, 'students'), where('directoryVisible', '==', true), limit(200))),
-        getDocs(query(collection(db, 'attendance'), where('isVisibleInPortal', '==', true), limit(200))),
         getDocs(query(collection(db, 'marks'), where('isVisibleInPortal', '==', true), limit(200))),
       ]);
 
       directory = dedupeById(dirSnap.docs.map((d) => mapStudentPublic(d.data())));
-      consentedAttendance = dedupeById(attVisSnap.docs.map((d) => mapAttendance(d.data())));
       consentedMarks = dedupeById(mkVisSnap.docs.map((d) => mapMarks(d.data())));
     }
 
@@ -688,6 +700,7 @@ export async function loadStudentPortalDashboard(
       },
       consentedAttendance,
       consentedMarks,
+      attendanceSheet,
       assignments,
       presentations,
       materials,
@@ -742,6 +755,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
     const [
       siteSnap,
       portalSnap,
+      attendanceConfigSnap,
       semSnap,
       subSnap,
       stSnap,
@@ -756,6 +770,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
     ] = await Promise.all([
       getDoc(doc(db, 'config', 'site')),
       getDoc(doc(db, 'config', 'portal')),
+      getDoc(doc(db, 'config', 'attendance')),
       getDocs(query(collection(db, 'semesters'), limit(20))),
       getDocs(query(collection(db, 'subjects'), limit(100))),
       getDocs(query(collection(db, 'students'), limit(300))),
@@ -768,6 +783,10 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       getDocs(query(collection(db, 'notices'), limit(200))),
       getDocs(query(collection(db, 'audit_logs'), limit(100))),
     ]);
+
+    const attendanceSheet = mapAttendanceSheet(
+      attendanceConfigSnap.exists() ? attendanceConfigSnap.data() : null,
+    );
 
     const privMap = new Map<string, { email: string; phone: string; createdAt: string }>();
     for (const d of stPrivSnap.docs) {
@@ -848,6 +867,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       subjects: subSnap.docs.map((d) => mapSubject(d.data())),
       students,
       attendance: attSnap.docs.map((d) => mapAttendance(d.data())),
+      attendanceSheet,
       marks: mkSnap.docs.map((d) => mapMarks(d.data())),
       assignments: sortByDateDesc(
         assSnap.docs.map((d) => mapAssignment(d.data())),
@@ -1177,6 +1197,32 @@ export async function deleteSubjectRecord(actor: AuthSessionUser, subjectId: str
     await writeAuditLog(actor, 'DELETE_SUBJECT', 'subject', label);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `subjects/${subjectId}`);
+  }
+}
+
+export async function saveAttendanceSheetConfig(
+  actor: AuthSessionUser,
+  input: { sheetUrl: string; title: string },
+): Promise<void> {
+  const sheetUrl = clampStr(input.sheetUrl, 1000);
+  if (sheetUrl && !/^https?:\/\//i.test(sheetUrl)) {
+    throw new Error('Please enter a valid link starting with https:// or http://');
+  }
+  const title = clampStr(input.title, 160) || 'BSCS Attendance Sheet';
+  try {
+    await setDoc(doc(db, 'config', 'attendance'), {
+      sheetUrl,
+      title,
+      updatedAt: serverTimestamp(),
+    });
+    await writeAuditLog(
+      actor,
+      sheetUrl ? 'UPDATE_ATTENDANCE_LINK' : 'CLEAR_ATTENDANCE_LINK',
+      'attendance',
+      sheetUrl ? `${title}` : 'Attendance sheet link removed',
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, 'config/attendance');
   }
 }
 

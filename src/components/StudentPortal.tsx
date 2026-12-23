@@ -427,62 +427,42 @@ export function StudentPortal({
                   <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-5">
                     <div className="border-b border-[#EAF2EC] pb-4">
                       <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                        Overall Attendance Records
+                        {dashboard.attendanceSheet.title || 'BSCS Attendance Sheet'}
                       </h2>
                       <p className="text-xs text-[#4C6858]">
-                        Total classes held, present, absent, and overall attendance percentage.
+                        Open the live Google Sheet to view updated class attendance records.
                       </p>
                     </div>
 
-                    {displayedAttendance.length === 0 ? (
-                      <p className="text-sm text-[#4C6858] py-4">
-                        No attendance records have been posted yet.
-                      </p>
-                    ) : (
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse">
-                          <thead>
-                            <tr className="border-b border-[#D3E0D6] text-xs text-[#4C6858]">
-                              <th className="py-2.5 pr-4 font-semibold">Student</th>
-                              <th className="py-2.5 pr-4 text-right font-semibold">Total</th>
-                              <th className="py-2.5 pr-4 text-right font-semibold">Present</th>
-                              <th className="py-2.5 pr-4 text-right font-semibold">Absent</th>
-                              <th className="py-2.5 text-right font-semibold">Percentage</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-[#EAF2EC] text-sm">
-                            {displayedAttendance.map((att) => {
-                              const pct =
-                                att.totalClasses > 0
-                                  ? Math.round((att.presentClasses / att.totalClasses) * 1000) / 10
-                                  : 0;
-                              return (
-                                <tr key={att.id}>
-                                  <td className="py-3 pr-4 text-xs font-medium text-[#17281F]">
-                                    {getStudentLabel(att.studentId)}
-                                  </td>
-                                  <td className="py-3 pr-4 text-right font-mono tabular-nums">
-                                    {att.totalClasses}
-                                  </td>
-                                  <td className="py-3 pr-4 text-right font-mono tabular-nums text-[#236641]">
-                                    {att.presentClasses}
-                                  </td>
-                                  <td className="py-3 pr-4 text-right font-mono tabular-nums text-[#A66F52]">
-                                    {att.absentClasses}
-                                  </td>
-                                  <td
-                                    className={`py-3 text-right font-mono tabular-nums font-semibold ${
-                                      pct >= 75 ? 'text-[#174D32]' : 'text-red-700'
-                                    }`}
-                                  >
-                                    {pct}% {pct < 75 ? '(Low)' : ''}
-                                  </td>
-                                </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
+                    {dashboard.attendanceSheet.sheetUrl ? (
+                      <div className="bg-[#F8F7F0] border border-[#D3E0D6] rounded-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="space-y-1 min-w-0">
+                          <p className="text-sm font-semibold text-[#17281F]">
+                            Google Sheets Attendance Record
+                          </p>
+                          <p className="text-xs text-[#4C6858] truncate">
+                            {dashboard.attendanceSheet.sheetUrl}
+                          </p>
+                          {dashboard.attendanceSheet.updatedAt && (
+                            <p className="text-[11px] text-[#6B7E72]">
+                              Updated {formatDate(dashboard.attendanceSheet.updatedAt)}
+                            </p>
+                          )}
+                        </div>
+                        <a
+                          href={dashboard.attendanceSheet.sheetUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-sm font-semibold whitespace-nowrap shrink-0 transition-colors"
+                        >
+                          <span>Open Attendance Sheet</span>
+                          <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                        </a>
                       </div>
+                    ) : (
+                      <p className="text-sm text-[#4C6858] py-4">
+                        Attendance Google Sheet link has not been added yet.
+                      </p>
                     )}
                   </section>
                 )}
