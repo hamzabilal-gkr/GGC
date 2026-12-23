@@ -12,7 +12,6 @@ import {
   Megaphone,
   Presentation,
   Search,
-  ShieldCheck,
   Users,
 } from 'lucide-react';
 import { formatBytes, formatDate } from '../lib/api.ts';
@@ -356,12 +355,7 @@ export function StudentPortal({
                       BSCS Student Directory
                     </h2>
                     <p className="text-xs text-[#4C6858] mt-0.5">
-                      Visibility Policy:{' '}
-                      {dashboard.privacy.directoryMode === 'consented_only'
-                        ? 'Consented Students Only'
-                        : dashboard.privacy.directoryMode === 'names_only'
-                          ? 'Class Roll List (No Personal Contact Info)'
-                          : 'Hidden by Institution Privacy Policy'}
+                      Enrolled BSCS class roll list.
                     </p>
                   </div>
                   <div className="relative w-full sm:w-64">
@@ -379,14 +373,10 @@ export function StudentPortal({
                   </div>
                 </div>
 
-                {dashboard.privacy.directoryMode === 'hidden' && user?.role === 'student' ? (
+                {filteredDirectory.length === 0 ? (
                   <p className="text-sm text-[#4C6858] py-4">
-                    The student directory is currently restricted by institutional privacy settings.
-                  </p>
-                ) : filteredDirectory.length === 0 ? (
-                  <p className="text-sm text-[#4C6858] py-4">
-                    No student profiles are available to display yet. Instructors can add students
-                    and enable directory consent in the Admin Panel.
+                    No student profiles have been added yet. Instructors can add students in the
+                    Admin Panel.
                   </p>
                 ) : (
                   <div className="overflow-x-auto">
@@ -422,18 +412,6 @@ export function StudentPortal({
             {/* 2. ATTENDANCE & 3. MARKS & RESULTS */}
             {(activeTab === 'attendance' || activeTab === 'marks') && (
               <div className="space-y-5">
-                {user?.role === 'student' && (
-                  <div className="bg-[#EAF2EC] border border-[#C6DACB] rounded-md p-4 flex items-start gap-2.5">
-                    <ShieldCheck className="w-4 h-4 text-[#174D32] shrink-0 mt-0.5" aria-hidden="true" />
-                    <p className="text-xs text-[#2D4437] leading-relaxed">
-                      Signed in with <span className="font-semibold text-[#174D32]">{user.email}</span>.
-                      Your personal marks and attendance appear automatically if your Google email is
-                      linked to your student record in the Admin Panel, along with records approved
-                      for class display.
-                    </p>
-                  </div>
-                )}
-
                 {activeTab === 'attendance' && (
                   <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-5">
                     <div className="border-b border-[#EAF2EC] pb-4">
@@ -447,9 +425,7 @@ export function StudentPortal({
 
                     {displayedAttendance.length === 0 ? (
                       <p className="text-sm text-[#4C6858] py-4">
-                        No attendance records are currently visible for your account. Ask your
-                        instructor to link your Google email ({user?.email}) to your student record
-                        in the Admin Panel.
+                        No attendance records have been posted yet.
                       </p>
                     ) : (
                       <div className="overflow-x-auto">
@@ -554,9 +530,7 @@ export function StudentPortal({
 
                     {filteredMarks.length === 0 ? (
                       <p className="text-sm text-[#4C6858] py-4">
-                        No marks records are currently visible for your account. Check back after
-                        faculty assessments are published or ask your instructor to link your Google
-                        email ({user?.email}).
+                        No marks records have been published yet.
                       </p>
                     ) : (
                       <div className="overflow-x-auto">

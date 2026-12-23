@@ -11,7 +11,6 @@ import {
   LogOut,
   Megaphone,
   Settings,
-  Shield,
   Trash2,
   Upload,
   Users,
@@ -37,7 +36,6 @@ import {
   saveStudentRecord,
   saveSubjectRecord,
   signInAdminWithPasscode,
-  updatePrivacySettings,
   updateSemesterStatus,
 } from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
@@ -52,7 +50,6 @@ import type {
 import type { AppRoute } from './Header.tsx';
 
 type AdminTab =
-  | 'overview'
   | 'students'
   | 'subjects'
   | 'attendance'
@@ -94,7 +91,7 @@ export function AdminPanel({
   const [submittingAuth, setSubmittingAuth] = useState(false);
 
   // Dashboard state
-  const [tab, setTab] = useState<AdminTab>('overview');
+  const [tab, setTab] = useState<AdminTab>('students');
   const [data, setData] = useState<AdminDashboardPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
@@ -108,10 +105,6 @@ export function AdminPanel({
   const [stName, setStName] = useState('');
   const [stSem, setStSem] = useState(1);
   const [stSection, setStSection] = useState('A');
-  const [stEmail, setStEmail] = useState('');
-  const [stPhone, setStPhone] = useState('');
-  const [stConsentDir, setStConsentDir] = useState(false);
-  const [stConsentAcad, setStConsentAcad] = useState(false);
 
   // Subject form state
   const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
@@ -342,33 +335,15 @@ export function AdminPanel({
   }
 
   // --- Admin Operations ---
-  const handleUpdatePrivacy = async (
-    directoryMode: 'consented_only' | 'names_only' | 'hidden',
-    recordsMode: 'pin_or_consent' | 'pin_required' | 'overview_only',
-  ) => {
-    try {
-      await updatePrivacySettings(user, directoryMode, recordsMode);
-      flashSuccess('Student record privacy settings saved.');
-      await loadDashboard();
-    } catch (err) {
-      flashError(err);
-    }
-  };
-
   const handleSaveStudent = async (e: FormEvent) => {
     e.preventDefault();
-    if (!data) return;
     try {
-      await saveStudentRecord(user, data.privacy, {
+      await saveStudentRecord(user, {
         id: editingStudentId,
         rollNumber: stRoll,
         fullName: stName,
         semesterNumber: stSem,
         section: stSection,
-        email: stEmail,
-        phone: stPhone,
-        consentDirectory: stConsentDir,
-        consentAcademicDisplay: stConsentAcad,
       });
       flashSuccess(
         editingStudentId
@@ -378,10 +353,6 @@ export function AdminPanel({
       setEditingStudentId(null);
       setStRoll('');
       setStName('');
-      setStEmail('');
-      setStPhone('');
-      setStConsentDir(false);
-      setStConsentAcad(false);
       await loadDashboard();
     } catch (err) {
       flashError(err);
@@ -394,10 +365,6 @@ export function AdminPanel({
     setStName(st.fullName);
     setStSem(st.semesterNumber);
     setStSection(st.section);
-    setStEmail(st.email);
-    setStPhone(st.phone);
-    setStConsentDir(st.consentDirectory);
-    setStConsentAcad(st.consentAcademicDisplay);
   };
 
   const handleSaveSubject = async (e: FormEvent) => {
@@ -448,7 +415,7 @@ export function AdminPanel({
       return;
     }
     try {
-      await saveAttendanceRecord(user, data.privacy, student, attTotal, attPresent);
+      await saveAttendanceRecord(user, student, attTotal, attPresent);
       flashSuccess('Overall attendance record saved.');
       await loadDashboard();
     } catch (err) {
@@ -475,7 +442,7 @@ export function AdminPanel({
       return;
     }
     try {
-      await saveMarksRecord(user, data.privacy, student, mkSubjectId, {
+      await saveMarksRecord(user, student, mkSubjectId, {
         midtermObtained: mkMidObt,
         midtermMax: mkMidMax,
         finalObtained: mkFinObt,
@@ -619,7 +586,6 @@ export function AdminPanel({
   };
 
   const adminTabs: { id: AdminTab; label: string; icon: typeof Users }[] = [
-    { id: 'overview', label: 'Security & Privacy', icon: Shield },
     { id: 'students', label: 'Students', icon: Users },
     { id: 'subjects', label: 'Subjects', icon: BookOpen },
     { id: 'attendance', label: 'Attendance', icon: CheckCircle2 },
@@ -723,64 +689,6 @@ export function AdminPanel({
 
           {/* Main Admin Tab Area */}
           <div className="lg:col-span-9 space-y-6">
-            {/* SECURITY & PRIVACY */}
-            {tab === 'overview' && (
-              <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
-                <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                  Student Record Privacy & Consent Controls
-                </h2>
-                <p className="text-xs text-[#4C6858] leading-relaxed">
-                  Control what students see after signing in with Google. Individual marks and
-                  attendance remain private to each student&apos;s linked Google email unless you
-                  enable class display consent.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                      Student Directory Visibility
-                    </label>
-                    <select
-                      value={data.privacy.directoryMode}
-                      onChange={(e) =>
-                        void handleUpdatePrivacy(
-                          e.target.value as 'consented_only' | 'names_only' | 'hidden',
-                          data.privacy.recordsMode,
-                        )
-                      }
-                      className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
-                    >
-                      <option value="consented_only">Consented Students Only (Default)</option>
-                      <option value="names_only">All Roll Numbers & Names (No Email/Phone)</option>
-                      <option value="hidden">Hidden from Shared Portal</option>
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold text-[#17281F] mb-1">
-                      Individual Marks & Attendance Policy
-                    </label>
-                    <select
-                      value={data.privacy.recordsMode}
-                      onChange={(e) =>
-                        void handleUpdatePrivacy(
-                          data.privacy.directoryMode,
-                          e.target.value as 'pin_or_consent' | 'pin_required' | 'overview_only',
-                        )
-                      }
-                      className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white"
-                    >
-                      <option value="pin_or_consent">
-                        Linked Google Email OR Student Consent
-                      </option>
-                      <option value="pin_required">Strictly Linked Google Email Only</option>
-                      <option value="overview_only">Class Counts Only</option>
-                    </select>
-                  </div>
-                </div>
-              </section>
-            )}
-
             {/* STUDENTS CRUD */}
             {tab === 'students' && (
               <div className="space-y-6">
@@ -799,8 +707,6 @@ export function AdminPanel({
                           setEditingStudentId(null);
                           setStRoll('');
                           setStName('');
-                          setStEmail('');
-                          setStPhone('');
                         }}
                         className="text-xs text-[#A66F52] underline"
                       >
@@ -846,41 +752,6 @@ export function AdminPanel({
                         className="w-16 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                       />
                     </div>
-                    <input
-                      type="email"
-                      value={stEmail}
-                      onChange={(e) => setStEmail(e.target.value)}
-                      placeholder="Google Email (Links student records)"
-                      className="sm:col-span-2 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
-                    />
-                    <input
-                      type="text"
-                      value={stPhone}
-                      onChange={(e) => setStPhone(e.target.value)}
-                      placeholder="Phone (Private, Admin Only)"
-                      className="px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
-                    />
-                  </div>
-
-                  <div className="flex flex-wrap gap-5 text-xs text-[#2D4437]">
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={stConsentDir}
-                        onChange={(e) => setStConsentDir(e.target.checked)}
-                        className="accent-[#174D32]"
-                      />
-                      <span>Student consents to appear in Portal Directory</span>
-                    </label>
-                    <label className="inline-flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={stConsentAcad}
-                        onChange={(e) => setStConsentAcad(e.target.checked)}
-                        className="accent-[#174D32]"
-                      />
-                      <span>Student consents to show academic marks/attendance in class list</span>
-                    </label>
                   </div>
 
                   <button
@@ -905,7 +776,6 @@ export function AdminPanel({
                             <th className="py-2 pr-3">Roll No.</th>
                             <th className="py-2 pr-3">Name</th>
                             <th className="py-2 pr-3">Sem / Sec</th>
-                            <th className="py-2 pr-3">Consent</th>
                             <th className="py-2 text-right">Actions</th>
                           </tr>
                         </thead>
@@ -915,19 +785,9 @@ export function AdminPanel({
                               <td className="py-2.5 pr-3 font-mono text-xs text-[#174D32]">
                                 {st.rollNumber}
                               </td>
-                              <td className="py-2.5 pr-3 font-medium">
-                                {st.fullName}
-                                {st.email && (
-                                  <span className="block text-[11px] font-normal text-[#6B7E72]">
-                                    {st.email}
-                                  </span>
-                                )}
-                              </td>
+                              <td className="py-2.5 pr-3 font-medium">{st.fullName}</td>
                               <td className="py-2.5 pr-3 text-xs text-[#4C6858]">
                                 Sem 0{st.semesterNumber} · {st.section}
-                              </td>
-                              <td className="py-2.5 pr-3 text-xs text-[#4C6858]">
-                                {st.consentDirectory ? 'Dir OK' : 'Dir Private'}
                               </td>
                               <td className="py-2.5 text-right space-x-2 whitespace-nowrap">
                                 <button

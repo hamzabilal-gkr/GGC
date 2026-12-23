@@ -93,21 +93,12 @@ function dedupeById<T extends { id: string }>(items: T[]): T[] {
   return Array.from(map.values());
 }
 
-function computeDirectoryVisible(
-  mode: PortalPrivacySettings['directoryMode'],
-  consentDirectory: boolean,
-): boolean {
-  if (mode === 'hidden') return false;
-  if (mode === 'names_only') return true;
-  return Boolean(consentDirectory);
+function computeDirectoryVisible(): boolean {
+  return true;
 }
 
-function computeRecordVisible(
-  mode: PortalPrivacySettings['recordsMode'],
-  consentAcademicDisplay: boolean,
-): boolean {
-  if (mode === 'pin_or_consent') return Boolean(consentAcademicDisplay);
-  return false;
+function computeRecordVisible(): boolean {
+  return true;
 }
 
 // --- Auth Helpers ---
@@ -638,35 +629,15 @@ export async function loadStudentPortalDashboard(
       consentedAttendance = allAtt.docs.map((d) => mapAttendance(d.data()));
       consentedMarks = allMk.docs.map((d) => mapMarks(d.data()));
     } else {
-      const canQueryOwnEmail = Boolean(auth.currentUser?.emailVerified && emailLower);
-      const [dirSnap, ownDirSnap, attVisSnap, ownAttSnap, mkVisSnap, ownMkSnap] =
-        await Promise.all([
-          getDocs(query(collection(db, 'students'), where('directoryVisible', '==', true), limit(200))),
-          canQueryOwnEmail
-            ? getDocs(query(collection(db, 'students'), where('studentEmail', '==', emailLower), limit(10)))
-            : Promise.resolve(null),
-          getDocs(query(collection(db, 'attendance'), where('isVisibleInPortal', '==', true), limit(200))),
-          canQueryOwnEmail
-            ? getDocs(query(collection(db, 'attendance'), where('studentEmail', '==', emailLower), limit(10)))
-            : Promise.resolve(null),
-          getDocs(query(collection(db, 'marks'), where('isVisibleInPortal', '==', true), limit(200))),
-          canQueryOwnEmail
-            ? getDocs(query(collection(db, 'marks'), where('studentEmail', '==', emailLower), limit(50)))
-            : Promise.resolve(null),
-        ]);
+      const [dirSnap, attVisSnap, mkVisSnap] = await Promise.all([
+        getDocs(query(collection(db, 'students'), where('directoryVisible', '==', true), limit(200))),
+        getDocs(query(collection(db, 'attendance'), where('isVisibleInPortal', '==', true), limit(200))),
+        getDocs(query(collection(db, 'marks'), where('isVisibleInPortal', '==', true), limit(200))),
+      ]);
 
-      directory = dedupeById([
-        ...dirSnap.docs.map((d) => mapStudentPublic(d.data())),
-        ...(ownDirSnap ? ownDirSnap.docs.map((d) => mapStudentPublic(d.data())) : []),
-      ]);
-      consentedAttendance = dedupeById([
-        ...attVisSnap.docs.map((d) => mapAttendance(d.data())),
-        ...(ownAttSnap ? ownAttSnap.docs.map((d) => mapAttendance(d.data())) : []),
-      ]);
-      consentedMarks = dedupeById([
-        ...mkVisSnap.docs.map((d) => mapMarks(d.data())),
-        ...(ownMkSnap ? ownMkSnap.docs.map((d) => mapMarks(d.data())) : []),
-      ]);
+      directory = dedupeById(dirSnap.docs.map((d) => mapStudentPublic(d.data())));
+      consentedAttendance = dedupeById(attVisSnap.docs.map((d) => mapAttendance(d.data())));
+      consentedMarks = dedupeById(mkVisSnap.docs.map((d) => mapMarks(d.data())));
     }
 
     const semesters = semSnap.empty
@@ -804,29 +775,63 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       });
     }
 
+    // Ensure any previously hidden student/attendance/marks records become visible inside the logged-in portal
+    const visibilityBatch = writeBatch(db);
+    let visibilityUpdates = 0;
+    for (const d of stSnap.docs) {
+      const s = d.data();
+      if (s.directoryVisible !== true || s.consentDirectory !== true || s.consentAcademicDisplay !== true) {
+        visibilityBatch.update(d.ref, {
+          consentDirectory: true,
+          consentAcademicDisplay: true,
+          directoryVisible: true,
+          updatedAt: serverTimestamp(),
+        });
+        visibilityUpdates += 1;
+      }
+    }
+    for (const d of attSnap.docs) {
+      if (d.data().isVisibleInPortal !== true) {
+        visibilityBatch.update(d.ref, {
+          isVisibleInPortal: true,
+          updatedAt: serverTimestamp(),
+        });
+        visibilityUpdates += 1;
+      }
+    }
+    for (const d of mkSnap.docs) {
+      if (d.data().isVisibleInPortal !== true) {
+        visibilityBatch.update(d.ref, {
+          isVisibleInPortal: true,
+          updatedAt: serverTimestamp(),
+        });
+        visibilityUpdates += 1;
+      }
+    }
+    if (visibilityUpdates > 0) {
+      await visibilityBatch.commit();
+    }
+
     const students: StudentAdminRecord[] = stSnap.docs
       .map((d) => {
         const s = d.data();
         const priv = privMap.get(d.id);
         return {
-          ...mapStudentPublic(s),
-          email: priv?.email || String(s.studentEmail || ''),
+          ...mapStudentPublic({
+            ...s,
+            consentDirectory: true,
+            consentAcademicDisplay: true,
+          }),
+          email: priv?.email || '',
           phone: priv?.phone || '',
           createdAt: toIsoString(s.createdAt),
         };
       })
       .sort((a, b) => a.rollNumber.localeCompare(b.rollNumber));
 
-    const portalData = portalSnap.exists() ? portalSnap.data() : {};
     const privacy: PortalPrivacySettings = {
-      directoryMode:
-        portalData.directoryMode === 'names_only' || portalData.directoryMode === 'hidden'
-          ? portalData.directoryMode
-          : 'consented_only',
-      recordsMode:
-        portalData.recordsMode === 'pin_required' || portalData.recordsMode === 'overview_only'
-          ? portalData.recordsMode
-          : 'pin_or_consent',
+      directoryMode: 'names_only',
+      recordsMode: 'pin_or_consent',
     };
 
     return {
@@ -893,36 +898,48 @@ export async function updatePrivacySettings(
       getDocs(query(collection(db, 'marks'), limit(400))),
     ]);
 
-    const consentMap = new Map<string, boolean>();
-    const batch = writeBatch(db);
+    let batch = writeBatch(db);
+    let opCount = 0;
+    const flushBatch = async () => {
+      if (opCount > 0) {
+        await batch.commit();
+        batch = writeBatch(db);
+        opCount = 0;
+      }
+    };
+
     for (const d of stSnap.docs) {
-      const s = d.data();
-      consentMap.set(d.id, Boolean(s.consentAcademicDisplay));
       batch.update(d.ref, {
-        directoryVisible: computeDirectoryVisible(directoryMode, Boolean(s.consentDirectory)),
+        consentDirectory: true,
+        consentAcademicDisplay: true,
+        directoryVisible: computeDirectoryVisible(),
         updatedAt: serverTimestamp(),
       });
+      opCount += 1;
+      if (opCount >= 400) await flushBatch();
     }
     for (const d of attSnap.docs) {
-      const a = d.data();
       batch.update(d.ref, {
-        isVisibleInPortal: computeRecordVisible(recordsMode, consentMap.get(String(a.studentId)) ?? false),
+        isVisibleInPortal: computeRecordVisible(),
         updatedAt: serverTimestamp(),
       });
+      opCount += 1;
+      if (opCount >= 400) await flushBatch();
     }
     for (const d of mkSnap.docs) {
-      const m = d.data();
       batch.update(d.ref, {
-        isVisibleInPortal: computeRecordVisible(recordsMode, consentMap.get(String(m.studentId)) ?? false),
+        isVisibleInPortal: computeRecordVisible(),
         updatedAt: serverTimestamp(),
       });
+      opCount += 1;
+      if (opCount >= 400) await flushBatch();
     }
-    await batch.commit();
+    await flushBatch();
     await writeAuditLog(
       actor,
       'UPDATE_PRIVACY',
       'privacy',
-      `directory=${directoryMode}, records=${recordsMode}`,
+      'Portal-wide shared access enabled',
     );
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -931,28 +948,19 @@ export async function updatePrivacySettings(
 
 export async function saveStudentRecord(
   actor: AuthSessionUser,
-  privacy: PortalPrivacySettings,
   input: {
     id?: string | null;
     rollNumber: string;
     fullName: string;
     semesterNumber: number;
     section: string;
-    email: string;
-    phone: string;
-    consentDirectory: boolean;
-    consentAcademicDisplay: boolean;
   },
 ): Promise<void> {
   const isEdit = Boolean(input.id);
   const id = input.id || makeId('st');
-  const emailLower = normalizeEmail(input.email);
-  const dirVisible = computeDirectoryVisible(privacy.directoryMode, input.consentDirectory);
-  const recVisible = computeRecordVisible(privacy.recordsMode, input.consentAcademicDisplay);
 
   try {
     const stRef = doc(db, 'students', id);
-    const privRef = doc(db, 'students_private', id);
 
     if (isEdit) {
       await updateDoc(stRef, {
@@ -960,37 +968,20 @@ export async function saveStudentRecord(
         fullName: clampStr(input.fullName, 120),
         semesterNumber: clampNum(input.semesterNumber, 1, 8),
         section: clampStr(input.section, 16) || 'A',
-        consentDirectory: Boolean(input.consentDirectory),
-        consentAcademicDisplay: Boolean(input.consentAcademicDisplay),
-        directoryVisible: dirVisible,
-        studentEmail: emailLower,
+        consentDirectory: true,
+        consentAcademicDisplay: true,
+        directoryVisible: true,
+        studentEmail: '',
         updatedAt: serverTimestamp(),
       });
-      const privSnap = await getDoc(privRef);
-      if (privSnap.exists()) {
-        await updateDoc(privRef, {
-          email: emailLower,
-          phone: clampStr(input.phone, 40),
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(privRef, {
-          studentId: id,
-          email: emailLower,
-          phone: clampStr(input.phone, 40),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-      }
 
-      // Keep linked attendance/marks email and visibility flags synced
       const attRef = doc(db, 'attendance', id);
       const attSnap = await getDoc(attRef);
       if (attSnap.exists()) {
         await updateDoc(attRef, {
           semesterNumber: clampNum(input.semesterNumber, 1, 8),
-          isVisibleInPortal: recVisible,
-          studentEmail: emailLower,
+          isVisibleInPortal: true,
+          studentEmail: '',
           updatedAt: serverTimestamp(),
         });
       }
@@ -1000,8 +991,8 @@ export async function saveStudentRecord(
       for (const mDoc of mkSnap.docs) {
         await updateDoc(mDoc.ref, {
           semesterNumber: clampNum(input.semesterNumber, 1, 8),
-          isVisibleInPortal: recVisible,
-          studentEmail: emailLower,
+          isVisibleInPortal: true,
+          studentEmail: '',
           updatedAt: serverTimestamp(),
         });
       }
@@ -1012,18 +1003,11 @@ export async function saveStudentRecord(
         fullName: clampStr(input.fullName, 120),
         semesterNumber: clampNum(input.semesterNumber, 1, 8),
         section: clampStr(input.section, 16) || 'A',
-        consentDirectory: Boolean(input.consentDirectory),
-        consentAcademicDisplay: Boolean(input.consentAcademicDisplay),
-        directoryVisible: dirVisible,
-        studentEmail: emailLower,
+        consentDirectory: true,
+        consentAcademicDisplay: true,
+        directoryVisible: true,
+        studentEmail: '',
         hasPin: false,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
-      await setDoc(privRef, {
-        studentId: id,
-        email: emailLower,
-        phone: clampStr(input.phone, 40),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
@@ -1110,7 +1094,6 @@ export async function deleteSubjectRecord(actor: AuthSessionUser, subjectId: str
 
 export async function saveAttendanceRecord(
   actor: AuthSessionUser,
-  privacy: PortalPrivacySettings,
   student: StudentAdminRecord,
   totalClasses: number,
   presentClasses: number,
@@ -1119,8 +1102,6 @@ export async function saveAttendanceRecord(
   const present = Math.round(clampNum(presentClasses, 0, total));
   const absent = total - present;
   const ref = doc(db, 'attendance', student.id);
-  const emailLower = normalizeEmail(student.email);
-  const isVisible = computeRecordVisible(privacy.recordsMode, student.consentAcademicDisplay);
 
   try {
     await setDoc(ref, {
@@ -1130,8 +1111,8 @@ export async function saveAttendanceRecord(
       totalClasses: total,
       presentClasses: present,
       absentClasses: absent,
-      isVisibleInPortal: isVisible,
-      studentEmail: emailLower,
+      isVisibleInPortal: true,
+      studentEmail: '',
       updatedAt: serverTimestamp(),
     });
     await writeAuditLog(
@@ -1156,7 +1137,6 @@ export async function deleteAttendanceRecord(actor: AuthSessionUser, id: string)
 
 export async function saveMarksRecord(
   actor: AuthSessionUser,
-  privacy: PortalPrivacySettings,
   student: StudentAdminRecord,
   subjectId: string,
   scores: {
@@ -1173,8 +1153,6 @@ export async function saveMarksRecord(
   },
 ): Promise<void> {
   const id = `${student.id}_${subjectId}`.replace(/[^a-zA-Z0-9_\-]/g, '_');
-  const emailLower = normalizeEmail(student.email);
-  const isVisible = computeRecordVisible(privacy.recordsMode, student.consentAcademicDisplay);
 
   const midMax = clampNum(scores.midtermMax, 0, 500);
   const finMax = clampNum(scores.finalMax, 0, 500);
@@ -1198,8 +1176,8 @@ export async function saveMarksRecord(
       presentationsObtained: clampNum(scores.presentationsObtained, 0, presMax),
       quizzesMax: quizMax,
       quizzesObtained: clampNum(scores.quizzesObtained, 0, quizMax),
-      isVisibleInPortal: isVisible,
-      studentEmail: emailLower,
+      isVisibleInPortal: true,
+      studentEmail: '',
       updatedAt: serverTimestamp(),
     });
     await writeAuditLog(actor, 'SAVE_MARKS', 'marks', `${student.rollNumber} (${subjectId})`);
