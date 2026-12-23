@@ -1729,31 +1729,37 @@ export function AdminPanel({
                     <p className="text-sm text-[#4C6858]">No PDF files uploaded yet.</p>
                   ) : (
                     <div className="divide-y divide-[#EAF2EC]">
-                      {data.materials.map((m) => (
-                        <div key={m.id} className="py-3 flex items-center justify-between text-sm">
-                          <div>
-                            <p className="font-semibold text-[#17281F]">{m.title}</p>
-                            <p className="text-xs text-[#4C6858]">
-                              {m.storageType === 'external_url'
-                                ? 'External Link'
-                                : `${m.fileName} · ${formatBytes(m.fileSizeBytes)}`}{' '}
-                              · Uploaded {formatDate(m.uploadedAt)}
-                            </p>
+                      {data.materials.map((m) => {
+                        const sub = data.subjects.find((s) => s.id === m.subjectId);
+                        return (
+                          <div key={m.id} className="py-3 flex items-center justify-between gap-4 text-sm">
+                            <div>
+                              <p className="text-[11px] font-mono font-semibold text-[#A66F52]">
+                                {sub ? `${sub.code} — ${sub.name}` : 'General'}
+                              </p>
+                              <p className="font-semibold text-[#17281F]">{m.title}</p>
+                              <p className="text-xs text-[#4C6858]">
+                                {m.storageType === 'external_url'
+                                  ? 'External Link'
+                                  : `${m.fileName} · ${formatBytes(m.fileSizeBytes)}`}{' '}
+                                · Uploaded {formatDate(m.uploadedAt)}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setConfirmDelete({
+                                  label: `PDF "${m.title}"`,
+                                  onConfirm: () => deleteMaterialRecord(user, m),
+                                })
+                              }
+                              className="text-xs font-semibold text-red-700 hover:underline shrink-0"
+                            >
+                              Delete
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setConfirmDelete({
-                                label: `PDF "${m.title}"`,
-                                onConfirm: () => deleteMaterialRecord(user, m),
-                              })
-                            }
-                            className="text-xs font-semibold text-red-700 hover:underline"
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </section>
