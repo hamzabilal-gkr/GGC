@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { formatBytes, formatDate, readFileAsDataUrl } from '../lib/api.ts';
 import {
+  bulkImportStudents,
   createAssignmentRecord,
   createMaterialRecord,
   createNoticeRecord,
@@ -76,6 +77,78 @@ interface ConfirmDeleteState {
   onConfirm: () => Promise<void>;
 }
 
+const DEFAULT_BSCS_ROSTER = [
+  '1\tAzaam Ali',
+  '2\tM. Sanan',
+  '3\tAbdullah Khan',
+  '4\tM. Hamza',
+  '5\tM. Izzan',
+  '6\tMusa Fiaz',
+  '7\tM. Hashir',
+  '8\tAmeer Hamza',
+  '9\tZain ul Hassan',
+  '10\tM. Hurr',
+  '11\tM. Khalil Asghar',
+  '12\tM. Talha',
+  '13\tInamullah',
+  '14\tSaad Hakeem',
+  '15\tEsha Faisal',
+  '16\tMalaika Mudassir',
+  '17\tMaleeha Amjad',
+  '18\tAiza Amjad',
+  '19\tMishal Asif',
+  '20\tSaba Bibi',
+  '21\tZahra Irfan',
+  '22\tNoor Fatima',
+  '23\tMaham Shoukat',
+  '24\tZenia Kanwal',
+  '25\tAmina Azhar',
+  '26\tMomina Hameed',
+  '27\tHadia Noor',
+  '28\tAyesha Afzal',
+  '29\tMehak Amin',
+  '30\tSamra Akram',
+  '31\tUswa Nadeem',
+  '32\tNoor-ul-ain',
+  '33\tMajida Naseer',
+  '34\tAleena Shehzadi',
+  '35\tAbeer Fatima',
+  '36\tMerab Sana',
+  '37\tWasia Ahsan',
+  '38\tAleena Yousaf',
+  '39\tMehreen Arif',
+  '40\tFatima Qaiser',
+].join('\n');
+
+function parseBulkStudentLines(raw: string): Array<{ rollNumber: string; fullName: string }> {
+  const rows: Array<{ rollNumber: string; fullName: string }> = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    let roll = '';
+    let name = '';
+    if (trimmed.includes('\t')) {
+      const [first, ...rest] = trimmed.split('\t');
+      roll = first.trim();
+      name = rest.join(' ').trim();
+    } else if (trimmed.includes(',')) {
+      const [first, ...rest] = trimmed.split(',');
+      roll = first.trim();
+      name = rest.join(',').trim();
+    } else {
+      const m = trimmed.match(/^([^\s\-–—|:]+)\s*[\-–—|:.]?\s+(.+)$/);
+      if (m) {
+        roll = m[1].trim();
+        name = m[2].trim();
+      }
+    }
+    if (roll && name) {
+      rows.push({ rollNumber: roll, fullName: name });
+    }
+  }
+  return rows;
+}
+
 export function AdminPanel({
   emblemImageUrl,
   authReady,
@@ -105,6 +178,10 @@ export function AdminPanel({
   const [stName, setStName] = useState('');
   const [stSem, setStSem] = useState(1);
   const [stSection, setStSection] = useState('A');
+  const [bulkText, setBulkText] = useState(DEFAULT_BSCS_ROSTER);
+  const [bulkSem, setBulkSem] = useState(1);
+  const [bulkSection, setBulkSection] = useState('A');
+  const [bulkImporting, setBulkImporting] = useState(false);
 
   // Subject form state
   const [editingSubjectId, setEditingSubjectId] = useState<string | null>(null);
@@ -365,6 +442,29 @@ export function AdminPanel({
     setStName(st.fullName);
     setStSem(st.semesterNumber);
     setStSection(st.section);
+  };
+
+  const handleBulkImportStudents = async (e: FormEvent) => {
+    e.preventDefault();
+    const parsed = parseBulkStudentLines(bulkText);
+    if (parsed.length === 0) {
+      flashError(new Error('No valid roll number and name lines found.'));
+      return;
+    }
+    setBulkImporting(true);
+    try {
+      const res = await bulkImportStudents(user, parsed, bulkSem, bulkSection);
+      flashSuccess(
+        res.skipped > 0
+          ? `Imported ${res.added} student(s) (skipped ${res.skipped} duplicate roll number(s)).`
+          : `Imported ${res.added} student(s) in roll-number order.`,
+      );
+      await loadDashboard();
+    } catch (err) {
+      flashError(err);
+    } finally {
+      setBulkImporting(false);
+    }
   };
 
   const handleSaveSubject = async (e: FormEvent) => {
@@ -760,6 +860,81 @@ export function AdminPanel({
                   >
                     {editingStudentId ? 'Update Student' : 'Add Student Record'}
                   </button>
+                </form>
+
+                <form
+                  onSubmit={(e) => void handleBulkImportStudents(e)}
+                  className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4"
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                      <h3 className="font-serif text-lg font-bold text-[#174D32]">
+                        Bulk Import Students (Roll No. & Name)
+                      </h3>
+                      <p className="text-xs text-[#4C6858]">
+                        One student per line (Roll Number followed by Name). Existing roll numbers are automatically skipped.
+                      </p>
+                    </div>
+                    <div className="flex gap-2 shrink-0">
+                      <select
+                        value={bulkSem}
+                        onChange={(e) => setBulkSem(Number(e.target.value))}
+                        className="px-3 py-1.5 text-xs border border-[#D3E0D6] rounded-md bg-white"
+                      >
+                        {data.semesters.map((s) => (
+                          <option key={s.number} value={s.number}>
+                            Sem 0{s.number}
+                          </option>
+                        ))}
+                      </select>
+                      <input
+                        type="text"
+                        value={bulkSection}
+                        onChange={(e) => setBulkSection(e.target.value)}
+                        placeholder="Sec"
+                        className="w-16 px-2.5 py-1.5 text-xs border border-[#D3E0D6] rounded-md"
+                      />
+                    </div>
+                  </div>
+
+                  <textarea
+                    rows={6}
+                    value={bulkText}
+                    onChange={(e) => setBulkText(e.target.value)}
+                    placeholder={'1\tAzaam Ali\n2\tM. Sanan'}
+                    className="w-full px-3 py-2 text-xs font-mono border border-[#D3E0D6] rounded-md bg-[#FBFBF8] focus:outline-none focus:border-[#174D32]"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <span className="text-xs text-[#4C6858]">
+                      Ready: <span className="font-semibold text-[#17281F]">{parseBulkStudentLines(bulkText).length}</span> student(s)
+                    </span>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setBulkText(DEFAULT_BSCS_ROSTER)}
+                        className="px-3 py-2 rounded-md border border-[#D3E0D6] text-xs font-semibold text-[#174D32] hover:bg-[#EAF2EC]"
+                      >
+                        Load 40-Student List
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setBulkText('')}
+                        className="px-3 py-2 rounded-md border border-[#D3E0D6] text-xs font-semibold text-[#4C6858] hover:bg-[#F8F7F0]"
+                      >
+                        Clear
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={bulkImporting || parseBulkStudentLines(bulkText).length === 0}
+                        className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-xs font-semibold"
+                      >
+                        {bulkImporting
+                          ? 'Importing...'
+                          : `Import ${parseBulkStudentLines(bulkText).length} Students`}
+                      </button>
+                    </div>
+                  </div>
                 </form>
 
                 <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">

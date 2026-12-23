@@ -87,6 +87,10 @@ function sortByDateDesc<T>(items: T[], getDate: (item: T) => string): T[] {
   return [...items].sort((a, b) => getDate(b).localeCompare(getDate(a)));
 }
 
+export function compareRollNumbers(a: string, b: string): number {
+  return a.trim().localeCompare(b.trim(), undefined, { numeric: true, sensitivity: 'base' });
+}
+
 function dedupeById<T extends { id: string }>(items: T[]): T[] {
   const map = new Map<string, T>();
   for (const item of items) map.set(item.id, item);
@@ -667,7 +671,7 @@ export async function loadStudentPortalDashboard(
       privacy,
       semesters,
       subjects,
-      directory: directory.sort((a, b) => a.rollNumber.localeCompare(b.rollNumber)),
+      directory: directory.sort((a, b) => compareRollNumbers(a.rollNumber, b.rollNumber)),
       overview: {
         totalEnrolledStudents:
           typeof portalData?.totalEnrolledStudents === 'number'
@@ -827,7 +831,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
           createdAt: toIsoString(s.createdAt),
         };
       })
-      .sort((a, b) => a.rollNumber.localeCompare(b.rollNumber));
+      .sort((a, b) => compareRollNumbers(a.rollNumber, b.rollNumber));
 
     const privacy: PortalPrivacySettings = {
       directoryMode: 'names_only',
@@ -1022,6 +1026,90 @@ export async function saveStudentRecord(
     );
   } catch (error) {
     handleFirestoreError(error, isEdit ? OperationType.UPDATE : OperationType.CREATE, `students/${id}`);
+  }
+}
+
+export async function bulkImportStudents(
+  actor: AuthSessionUser,
+  rows: Array<{ rollNumber: string; fullName: string }>,
+  semesterNumber: number,
+  section: string,
+): Promise<{ added: number; skipped: number }> {
+  const safeSem = clampNum(semesterNumber, 1, 8);
+  const safeSection = clampStr(section, 16) || 'A';
+
+  try {
+    const existingSnap = await getDocs(query(collection(db, 'students'), limit(1000)));
+    const existingRolls = new Set<string>();
+    for (const d of existingSnap.docs) {
+      const r = String(d.data().rollNumber || '').trim().toLowerCase();
+      if (r) existingRolls.add(r);
+    }
+
+    const seenInBatch = new Set<string>();
+    const toCreate: Array<{ rollNumber: string; fullName: string }> = [];
+    let skipped = 0;
+
+    for (const raw of rows) {
+      const rollNumber = clampStr(raw.rollNumber, 40);
+      const fullName = clampStr(raw.fullName, 120);
+      if (!rollNumber || !fullName) continue;
+      const key = rollNumber.toLowerCase();
+      if (existingRolls.has(key) || seenInBatch.has(key)) {
+        skipped += 1;
+        continue;
+      }
+      seenInBatch.add(key);
+      toCreate.push({ rollNumber, fullName });
+    }
+
+    if (toCreate.length === 0) {
+      return { added: 0, skipped };
+    }
+
+    let batch = writeBatch(db);
+    let opCount = 0;
+    const flushBatch = async () => {
+      if (opCount > 0) {
+        await batch.commit();
+        batch = writeBatch(db);
+        opCount = 0;
+      }
+    };
+
+    for (const item of toCreate) {
+      const id = makeId('st');
+      batch.set(doc(db, 'students', id), {
+        id,
+        rollNumber: item.rollNumber,
+        fullName: item.fullName,
+        semesterNumber: safeSem,
+        section: safeSection,
+        consentDirectory: true,
+        consentAcademicDisplay: true,
+        directoryVisible: true,
+        studentEmail: '',
+        hasPin: false,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      opCount += 1;
+      if (opCount >= 400) await flushBatch();
+    }
+    await flushBatch();
+    await syncPortalCounters({
+      totalEnrolledStudents: existingSnap.size + toCreate.length,
+    });
+    await writeAuditLog(
+      actor,
+      'BULK_IMPORT_STUDENTS',
+      'student',
+      `Imported ${toCreate.length} students (Sem 0${safeSem}, Sec ${safeSection})${skipped ? `, skipped ${skipped}` : ''}`,
+    );
+
+    return { added: toCreate.length, skipped };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, 'students');
   }
 }
 

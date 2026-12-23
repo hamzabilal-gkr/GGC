@@ -228,8 +228,19 @@ export function StudentPortal({
     );
   });
 
-  const displayedAttendance = dashboard?.consentedAttendance || [];
-  const displayedMarks = dashboard?.consentedMarks || [];
+  const getStudentRoll = (studentId: string) =>
+    dashboard?.directory.find((s) => s.id === studentId)?.rollNumber || '';
+
+  const sortByRoll = <T extends { studentId: string }>(items: T[]): T[] =>
+    [...items].sort((a, b) =>
+      getStudentRoll(a.studentId).localeCompare(getStudentRoll(b.studentId), undefined, {
+        numeric: true,
+        sensitivity: 'base',
+      }),
+    );
+
+  const displayedAttendance = sortByRoll(dashboard?.consentedAttendance || []);
+  const displayedMarks = sortByRoll(dashboard?.consentedMarks || []);
 
   const filteredMarks = displayedMarks.filter(
     (m) => subjectFilter === 'all' || m.subjectId === subjectFilter,
