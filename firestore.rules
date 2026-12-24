@@ -269,6 +269,24 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAssignmentSubmission(data, docId) {
+      return data.keys().hasAll([
+          'id', 'rollNumber', 'studentName', 'subject', 'driveLink', 'submittedByUid', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'rollNumber', 'studentName', 'subject', 'driveLink', 'submittedByUid', 'createdAt'
+        ])
+        && data.id == docId
+        && isValidId(data.id)
+        && isNonEmptyStringBounded(data.rollNumber, 40)
+        && isNonEmptyStringBounded(data.studentName, 120)
+        && data.subject in ['PF', 'ICT']
+        && isNonEmptyStringBounded(data.driveLink, 1000)
+        && data.driveLink.matches('^https?://.*')
+        && isNonEmptyStringBounded(data.submittedByUid, 128)
+        && data.createdAt is timestamp;
+    }
+
     function isValidPresentation(data, docId) {
       return data.keys().hasAll([
           'id', 'semesterNumber', 'subjectId', 'topic', 'presenterOrGroup',
@@ -565,6 +583,19 @@ service cloud.firestore {
           'semesterNumber', 'subjectId', 'title', 'description', 'dueDate', 'totalMarks'
         ]);
       allow delete: if isAdmin() && isValidId(assignmentId);
+    }
+
+    // Student Assignment Submissions (Portal users create immutable records, Admin deletes)
+    match /assignment_submissions/{submissionId} {
+      allow get: if isValidId(submissionId) && (isAdmin() || isPortalMember());
+      allow list: if isAdmin() || isPortalMember();
+      allow create: if (isAdmin() || isPortalMember())
+        && isValidId(submissionId)
+        && isValidAssignmentSubmission(incoming(), submissionId)
+        && incoming().submittedByUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(submissionId);
     }
 
     // Presentations (Portal users read, Admin writes)

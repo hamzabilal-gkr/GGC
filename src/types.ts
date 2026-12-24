@@ -153,6 +153,17 @@ export interface AssignmentItem {
   createdAt: string;
 }
 
+export type AssignmentSubmissionSubject = 'PF' | 'ICT';
+
+export interface AssignmentSubmission {
+  id: string;
+  rollNumber: string;
+  studentName: string;
+  subject: AssignmentSubmissionSubject;
+  driveLink: string;
+  createdAt: string;
+}
+
 export interface PresentationItem {
   id: string;
   semesterNumber: number;
@@ -246,6 +257,7 @@ export interface StudentPortalDashboardPayload {
   consentedMarks: MarksRecord[];
   attendanceSheet: AttendanceSheetConfig;
   assignments: AssignmentItem[];
+  assignmentSubmissions: AssignmentSubmission[];
   presentations: PresentationItem[];
   materials: StudyMaterial[];
   classNotices: NoticeItem[];
@@ -262,6 +274,7 @@ export interface AdminDashboardPayload {
   attendanceSheet: AttendanceSheetConfig;
   marks: MarksRecord[];
   assignments: AssignmentItem[];
+  assignmentSubmissions: AssignmentSubmission[];
   presentations: PresentationItem[];
   materials: StudyMaterial[];
   notices: NoticeItem[];

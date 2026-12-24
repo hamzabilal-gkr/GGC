@@ -22,9 +22,11 @@ import {
   downloadStudyMaterial,
   loadStudentPortalDashboard,
   signInStudentWithPasscode,
+  submitStudentAssignment,
 } from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 import type {
+  AssignmentSubmissionSubject,
   AuthSessionUser,
   StudentPortalDashboardPayload,
   StudyMaterial,
@@ -73,6 +75,16 @@ export function StudentPortal({
   const [selectedMaterialSubjectId, setSelectedMaterialSubjectId] = useState<string | null>(null);
   const [downloadError, setDownloadError] = useState('');
 
+  // Assignment submission form state
+  const [showSubmitForm, setShowSubmitForm] = useState(false);
+  const [subRoll, setSubRoll] = useState('');
+  const [subName, setSubName] = useState('');
+  const [subSubject, setSubSubject] = useState<AssignmentSubmissionSubject>('PF');
+  const [subDriveLink, setSubDriveLink] = useState('');
+  const [submittingAssignment, setSubmittingAssignment] = useState(false);
+  const [submitSuccess, setSubmitSuccess] = useState('');
+  const [submitError, setSubmitError] = useState('');
+
   const isPortalAuthorized = Boolean(user);
 
   const loadDashboard = async (activeUser: AuthSessionUser) => {
@@ -119,6 +131,34 @@ export function StudentPortal({
       await downloadStudyMaterial(material);
     } catch (err) {
       setDownloadError(err instanceof Error ? err.message : 'Download failed.');
+    }
+  };
+
+  const handleSubmitAssignment = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setSubmitError('');
+    setSubmitSuccess('');
+    setSubmittingAssignment(true);
+    try {
+      await submitStudentAssignment({
+        rollNumber: subRoll,
+        studentName: subName,
+        subject: subSubject,
+        driveLink: subDriveLink,
+      });
+      setSubmitSuccess(
+        `Assignment submitted successfully for ${subName.trim()} (Roll No. ${subRoll.trim()} · ${subSubject}).`,
+      );
+      setSubRoll('');
+      setSubName('');
+      setSubDriveLink('');
+      setShowSubmitForm(false);
+      await loadDashboard(user);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to submit assignment.');
+    } finally {
+      setSubmittingAssignment(false);
     }
   };
 
@@ -727,43 +767,251 @@ export function StudentPortal({
 
             {/* 4. ASSIGNMENTS */}
             {activeTab === 'assignments' && (
-              <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-5">
-                <div className="border-b border-[#EAF2EC] pb-4">
-                  <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                    Course Assignments
-                  </h2>
-                  <p className="text-xs text-[#4C6858]">
-                    Active BSCS homework tasks, deadlines, and total marks.
-                  </p>
-                </div>
-
-                {dashboard.assignments.length === 0 ? (
-                  <p className="text-sm text-[#4C6858] py-4">
-                    No assignments have been posted for the active semester yet.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[#EAF2EC]">
-                    {dashboard.assignments.map((item) => (
-                      <article key={item.id} className="py-4 space-y-1.5">
-                        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4C6858]">
-                          <span className="font-semibold text-[#A66F52]">
-                            {getSubjectLabel(item.subjectId)}
-                          </span>
-                          <span className="font-mono tabular-nums">
-                            Due: {item.dueDate} · {item.totalMarks} Marks
-                          </span>
-                        </div>
-                        <h3 className="font-serif text-lg font-semibold text-[#17281F]">
-                          {item.title}
-                        </h3>
-                        <p className="text-sm text-[#2D4437] leading-relaxed">
-                          {item.description}
-                        </p>
-                      </article>
-                    ))}
+              <div className="space-y-6">
+                <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAF2EC] pb-4">
+                    <div>
+                      <h2 className="font-serif text-xl font-bold text-[#174D32]">
+                        Course Assignments
+                      </h2>
+                      <p className="text-xs text-[#4C6858]">
+                        Active BSCS homework tasks, deadlines, and assignment submission.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSubmitForm((prev) => !prev);
+                        setSubmitError('');
+                      }}
+                      className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
+                    >
+                      {showSubmitForm ? 'Close Form' : 'Submit Assignment'}
+                    </button>
                   </div>
-                )}
-              </section>
+
+                  {submitSuccess && (
+                    <div className="bg-[#EAF2EC] border border-[#236641] rounded-md px-4 py-3 text-xs sm:text-sm text-[#174D32] flex items-center justify-between gap-3">
+                      <span>{submitSuccess}</span>
+                      <button
+                        type="button"
+                        onClick={() => setSubmitSuccess('')}
+                        className="text-xs underline shrink-0"
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  )}
+
+                  {showSubmitForm && (
+                    <form
+                      onSubmit={(e) => void handleSubmitAssignment(e)}
+                      className="bg-[#F8F7F0] border border-[#D3E0D6] rounded-md p-5 space-y-4"
+                    >
+                      <div>
+                        <h3 className="font-serif text-lg font-bold text-[#174D32]">
+                          Submit Your Assignment
+                        </h3>
+                        <p className="text-xs text-[#4C6858]">
+                          Enter your Roll No., Name, select PF or ICT, and paste your Google Drive
+                          link.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label
+                            htmlFor="submit-roll"
+                            className="block text-xs font-semibold text-[#17281F] mb-1"
+                          >
+                            Roll No.
+                          </label>
+                          <input
+                            id="submit-roll"
+                            type="text"
+                            required
+                            value={subRoll}
+                            onChange={(e) => setSubRoll(e.target.value)}
+                            placeholder="e.g. 12"
+                            className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white focus:outline-none focus:border-[#174D32]"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="submit-name"
+                            className="block text-xs font-semibold text-[#17281F] mb-1"
+                          >
+                            Student Name
+                          </label>
+                          <input
+                            id="submit-name"
+                            type="text"
+                            required
+                            value={subName}
+                            onChange={(e) => setSubName(e.target.value)}
+                            placeholder="Enter your full name"
+                            className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white focus:outline-none focus:border-[#174D32]"
+                          />
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="submit-subject"
+                            className="block text-xs font-semibold text-[#17281F] mb-1"
+                          >
+                            Subject (PF / ICT)
+                          </label>
+                          <select
+                            id="submit-subject"
+                            value={subSubject}
+                            onChange={(e) =>
+                              setSubSubject(e.target.value === 'ICT' ? 'ICT' : 'PF')
+                            }
+                            className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white focus:outline-none focus:border-[#174D32]"
+                          >
+                            <option value="PF">PF (Programming Fundamentals)</option>
+                            <option value="ICT">ICT (Info. &amp; Comm. Tech.)</option>
+                          </select>
+                        </div>
+
+                        <div>
+                          <label
+                            htmlFor="submit-drive-link"
+                            className="block text-xs font-semibold text-[#17281F] mb-1"
+                          >
+                            Assignment (Google Drive Link)
+                          </label>
+                          <input
+                            id="submit-drive-link"
+                            type="url"
+                            required
+                            value={subDriveLink}
+                            onChange={(e) => setSubDriveLink(e.target.value)}
+                            placeholder="https://drive.google.com/..."
+                            className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md bg-white focus:outline-none focus:border-[#174D32]"
+                          />
+                        </div>
+                      </div>
+
+                      {submitError && (
+                        <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
+                          {submitError}
+                        </p>
+                      )}
+
+                      <div className="flex flex-wrap gap-2.5">
+                        <button
+                          type="submit"
+                          disabled={submittingAssignment}
+                          className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold"
+                        >
+                          {submittingAssignment ? 'Submitting...' : 'Submit Assignment'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setShowSubmitForm(false)}
+                          className="px-4 py-2 rounded-md border border-[#D3E0D6] bg-white text-[#4C6858] hover:bg-[#EAF2EC] text-sm font-semibold"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
+
+                  {dashboard.assignments.length === 0 ? (
+                    <p className="text-sm text-[#4C6858] py-4">
+                      No assignments have been posted for the active semester yet.
+                    </p>
+                  ) : (
+                    <div className="divide-y divide-[#EAF2EC]">
+                      {dashboard.assignments.map((item) => (
+                        <article key={item.id} className="py-4 space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4C6858]">
+                            <span className="font-semibold text-[#A66F52]">
+                              {getSubjectLabel(item.subjectId)}
+                            </span>
+                            <span className="font-mono tabular-nums">
+                              Due: {item.dueDate} · {item.totalMarks} Marks
+                            </span>
+                          </div>
+                          <h3 className="font-serif text-lg font-semibold text-[#17281F]">
+                            {item.title}
+                          </h3>
+                          <p className="text-sm text-[#2D4437] leading-relaxed">
+                            {item.description}
+                          </p>
+                        </article>
+                      ))}
+                    </div>
+                  )}
+                </section>
+
+                <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
+                  <div className="border-b border-[#EAF2EC] pb-3">
+                    <h3 className="font-serif text-lg font-bold text-[#174D32]">
+                      Submitted Assignments ({dashboard.assignmentSubmissions.length})
+                    </h3>
+                    <p className="text-xs text-[#4C6858]">
+                      Assignments submitted by students with their Google Drive links.
+                    </p>
+                  </div>
+
+                  {dashboard.assignmentSubmissions.length === 0 ? (
+                    <p className="text-sm text-[#4C6858] py-2">
+                      No assignments submitted yet. Click &ldquo;Submit Assignment&rdquo; above to
+                      submit yours.
+                    </p>
+                  ) : (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-sm">
+                        <thead>
+                          <tr className="border-b border-[#D3E0D6] text-xs text-[#4C6858]">
+                            <th className="py-2 pr-3 font-semibold">Roll No.</th>
+                            <th className="py-2 pr-3 font-semibold">Name</th>
+                            <th className="py-2 pr-3 font-semibold">Subject</th>
+                            <th className="py-2 pr-3 font-semibold">Date</th>
+                            <th className="py-2 text-right font-semibold">Drive Link</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EAF2EC]">
+                          {dashboard.assignmentSubmissions.map((subm) => (
+                            <tr key={subm.id}>
+                              <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-[#174D32]">
+                                {subm.rollNumber}
+                              </td>
+                              <td className="py-2.5 pr-3 font-medium text-[#17281F]">
+                                {subm.studentName}
+                              </td>
+                              <td className="py-2.5 pr-3 text-xs font-semibold text-[#A66F52]">
+                                {subm.subject}
+                              </td>
+                              <td className="py-2.5 pr-3 text-xs text-[#4C6858] whitespace-nowrap">
+                                {formatDate(subm.createdAt)}
+                              </td>
+                              <td className="py-2.5 text-right whitespace-nowrap">
+                                {subm.driveLink ? (
+                                  <a
+                                    href={subm.driveLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#174D32] hover:underline"
+                                  >
+                                    <span>Open Link</span>
+                                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                                  </a>
+                                ) : (
+                                  <span className="text-xs text-[#6B7E72]">—</span>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </section>
+              </div>
             )}
 
             {/* 5. PRESENTATIONS */}

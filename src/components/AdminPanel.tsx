@@ -24,6 +24,7 @@ import {
   createNoticeRecord,
   createPresentationRecord,
   deleteAssignmentRecord,
+  deleteAssignmentSubmission,
   deleteMarksRecord,
   deleteMaterialRecord,
   deleteNoticeRecord,
@@ -217,6 +218,7 @@ export function AdminPanel({
   const [assDue, setAssDue] = useState('');
   const [assMarks, setAssMarks] = useState(10);
   const [assDesc, setAssDesc] = useState('');
+  const [submissionFilter, setSubmissionFilter] = useState<'all' | 'PF' | 'ICT'>('all');
 
   const [presSubjectId, setPresSubjectId] = useState('');
   const [presTopic, setPresTopic] = useState('');
@@ -1457,6 +1459,7 @@ export function AdminPanel({
 
             {/* ASSIGNMENTS & PRESENTATIONS */}
             {tab === 'tasks' && (
+              <div className="space-y-6">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div className="space-y-4">
                   <form
@@ -1648,6 +1651,111 @@ export function AdminPanel({
                     ))}
                   </div>
                 </div>
+              </div>
+
+              <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAF2EC] pb-3">
+                  <div>
+                    <h2 className="font-serif text-lg font-bold text-[#174D32]">
+                      Submitted Student Assignments ({data.assignmentSubmissions.length})
+                    </h2>
+                    <p className="text-xs text-[#4C6858]">
+                      PF and ICT assignment Drive links submitted by students.
+                    </p>
+                  </div>
+                  <select
+                    value={submissionFilter}
+                    onChange={(e) =>
+                      setSubmissionFilter(
+                        e.target.value === 'PF' || e.target.value === 'ICT'
+                          ? e.target.value
+                          : 'all',
+                      )
+                    }
+                    className="px-3 py-1.5 text-xs border border-[#D3E0D6] rounded-md bg-white"
+                  >
+                    <option value="all">All (PF &amp; ICT)</option>
+                    <option value="PF">PF Only</option>
+                    <option value="ICT">ICT Only</option>
+                  </select>
+                </div>
+
+                {(() => {
+                  const filtered = data.assignmentSubmissions.filter(
+                    (s) => submissionFilter === 'all' || s.subject === submissionFilter,
+                  );
+                  if (filtered.length === 0) {
+                    return (
+                      <p className="text-sm text-[#4C6858]">
+                        No student assignments submitted yet.
+                      </p>
+                    );
+                  }
+                  return (
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left border-collapse text-sm">
+                        <thead>
+                          <tr className="border-b border-[#D3E0D6] text-xs text-[#4C6858]">
+                            <th className="py-2 pr-3 font-semibold">Roll No.</th>
+                            <th className="py-2 pr-3 font-semibold">Name</th>
+                            <th className="py-2 pr-3 font-semibold">Subject</th>
+                            <th className="py-2 pr-3 font-semibold">Submitted</th>
+                            <th className="py-2 text-right font-semibold">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#EAF2EC]">
+                          {filtered.map((subm) => (
+                            <tr key={subm.id}>
+                              <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-[#174D32]">
+                                {subm.rollNumber}
+                              </td>
+                              <td className="py-2.5 pr-3 font-medium text-[#17281F]">
+                                {subm.studentName}
+                              </td>
+                              <td className="py-2.5 pr-3 text-xs font-semibold text-[#A66F52]">
+                                {subm.subject}
+                              </td>
+                              <td className="py-2.5 pr-3 text-xs text-[#4C6858] whitespace-nowrap">
+                                {formatDate(subm.createdAt)}
+                              </td>
+                              <td className="py-2.5 text-right space-x-3 whitespace-nowrap">
+                                {subm.driveLink && (
+                                  <a
+                                    href={subm.driveLink}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#174D32] hover:underline"
+                                  >
+                                    <span>Open Drive</span>
+                                    <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setConfirmDelete({
+                                      label: `submission by ${subm.studentName} (${subm.rollNumber} · ${subm.subject})`,
+                                      onConfirm: () =>
+                                        deleteAssignmentSubmission(
+                                          user,
+                                          subm.id,
+                                          `${subm.rollNumber} ${subm.studentName} (${subm.subject})`,
+                                        ),
+                                    })
+                                  }
+                                  className="text-xs font-semibold text-red-700 hover:underline"
+                                >
+                                  Delete
+                                </button>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  );
+                })()}
+              </section>
               </div>
             )}
 

@@ -25,6 +25,8 @@ import { STATIC_PUBLIC_BOOTSTRAP } from './staticFallback.ts';
 import type {
   AdminDashboardPayload,
   AssignmentItem,
+  AssignmentSubmission,
+  AssignmentSubmissionSubject,
   AttendanceRecord,
   AttendanceSheetConfig,
   AuditLogEntry,
@@ -113,6 +115,19 @@ function mapAttendanceSheet(data?: DocumentData | null): AttendanceSheetConfig {
     sheetUrl: safeUrl,
     title: String(data?.title || 'BSCS Attendance Sheet').trim() || 'BSCS Attendance Sheet',
     updatedAt: data?.updatedAt ? toIsoString(data.updatedAt) : '',
+  };
+}
+
+function mapAssignmentSubmission(data: DocumentData): AssignmentSubmission {
+  const rawUrl = String(data.driveLink || '').trim();
+  const safeUrl = /^https?:\/\//i.test(rawUrl) ? rawUrl : '';
+  return {
+    id: String(data.id || ''),
+    rollNumber: String(data.rollNumber || ''),
+    studentName: String(data.studentName || ''),
+    subject: data.subject === 'ICT' ? 'ICT' : 'PF',
+    driveLink: safeUrl,
+    createdAt: toIsoString(data.createdAt),
   };
 }
 
@@ -606,6 +621,7 @@ export async function loadStudentPortalDashboard(
       semSnap,
       subSnap,
       assignmentsSnap,
+      assignmentSubmissionsSnap,
       presentationsSnap,
       materialsSnap,
       classNoticesSnap,
@@ -615,6 +631,7 @@ export async function loadStudentPortalDashboard(
       getDocs(query(collection(db, 'semesters'), limit(20))),
       getDocs(query(collection(db, 'subjects'), limit(100))),
       getDocs(query(collection(db, 'assignments'), where('audience', '==', 'bscs_portal'), limit(100))),
+      getDocs(query(collection(db, 'assignment_submissions'), limit(200))),
       getDocs(query(collection(db, 'presentations'), where('audience', '==', 'bscs_portal'), limit(100))),
       getDocs(query(collection(db, 'materials'), where('audience', '==', 'bscs_portal'), limit(100))),
       getDocs(query(collection(db, 'notices'), where('audience', '==', 'bscs_portal'), limit(100))),
@@ -666,6 +683,10 @@ export async function loadStudentPortalDashboard(
       assignmentsSnap.docs.map((d) => mapAssignment(d.data())),
       (a) => a.createdAt,
     );
+    const assignmentSubmissions = sortByDateDesc(
+      assignmentSubmissionsSnap.docs.map((d) => mapAssignmentSubmission(d.data())),
+      (s) => s.createdAt,
+    );
     const presentations = sortByDateDesc(
       presentationsSnap.docs.map((d) => mapPresentation(d.data())),
       (p) => p.createdAt,
@@ -702,6 +723,7 @@ export async function loadStudentPortalDashboard(
       consentedMarks,
       attendanceSheet,
       assignments,
+      assignmentSubmissions,
       presentations,
       materials,
       classNotices,
@@ -763,6 +785,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       attSnap,
       mkSnap,
       assSnap,
+      assSubSnap,
       presSnap,
       matSnap,
       notSnap,
@@ -778,6 +801,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       getDocs(query(collection(db, 'attendance'), limit(300))),
       getDocs(query(collection(db, 'marks'), limit(500))),
       getDocs(query(collection(db, 'assignments'), limit(200))),
+      getDocs(query(collection(db, 'assignment_submissions'), limit(300))),
       getDocs(query(collection(db, 'presentations'), limit(200))),
       getDocs(query(collection(db, 'materials'), limit(200))),
       getDocs(query(collection(db, 'notices'), limit(200))),
@@ -872,6 +896,10 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       assignments: sortByDateDesc(
         assSnap.docs.map((d) => mapAssignment(d.data())),
         (a) => a.createdAt,
+      ),
+      assignmentSubmissions: sortByDateDesc(
+        assSubSnap.docs.map((d) => mapAssignmentSubmission(d.data())),
+        (s) => s.createdAt,
       ),
       presentations: sortByDateDesc(
         presSnap.docs.map((d) => mapPresentation(d.data())),
@@ -1359,6 +1387,57 @@ export async function deleteAssignmentRecord(actor: AuthSessionUser, id: string,
     await writeAuditLog(actor, 'DELETE_ASSIGNMENT', 'assignment', title);
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `assignments/${id}`);
+  }
+}
+
+export async function submitStudentAssignment(input: {
+  rollNumber: string;
+  studentName: string;
+  subject: AssignmentSubmissionSubject;
+  driveLink: string;
+}): Promise<void> {
+  const fbUser = auth.currentUser;
+  if (!fbUser) {
+    throw new Error('Please sign in to submit an assignment.');
+  }
+  const rollNumber = clampStr(input.rollNumber, 40);
+  const studentName = clampStr(input.studentName, 120);
+  const subject: AssignmentSubmissionSubject = input.subject === 'ICT' ? 'ICT' : 'PF';
+  const driveLink = clampStr(input.driveLink, 1000);
+
+  if (!rollNumber || !studentName) {
+    throw new Error('Please enter both your Roll No. and Name.');
+  }
+  if (!driveLink || !/^https?:\/\//i.test(driveLink)) {
+    throw new Error('Please enter a valid Google Drive link starting with https://');
+  }
+
+  const id = makeId('subm');
+  try {
+    await setDoc(doc(db, 'assignment_submissions', id), {
+      id,
+      rollNumber,
+      studentName,
+      subject,
+      driveLink,
+      submittedByUid: fbUser.uid,
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `assignment_submissions/${id}`);
+  }
+}
+
+export async function deleteAssignmentSubmission(
+  actor: AuthSessionUser,
+  id: string,
+  label: string,
+): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'assignment_submissions', id));
+    await writeAuditLog(actor, 'DELETE_ASSIGNMENT_SUBMISSION', 'assignment_submission', label);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `assignment_submissions/${id}`);
   }
 }
 

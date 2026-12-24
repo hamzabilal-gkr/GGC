@@ -283,6 +283,21 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["sheetUrl", "title", "updatedAt"]
+    },
+    "AssignmentSubmission": {
+      "title": "AssignmentSubmission",
+      "description": "Immutable student assignment submission with Google Drive link for PF or ICT.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "rollNumber": { "type": "string", "maxLength": 40 },
+        "studentName": { "type": "string", "maxLength": 120 },
+        "subject": { "type": "string", "enum": ["PF", "ICT"] },
+        "driveLink": { "type": "string", "maxLength": 1000 },
+        "submittedByUid": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "rollNumber", "studentName", "subject", "driveLink", "submittedByUid", "createdAt"]
     }
   },
   "firestore": {
@@ -325,6 +340,10 @@
     "/assignments/{assignmentId}": {
       "schema": { "$ref": "#/entities/AssignmentItem" },
       "description": "BSCS course assignments."
+    },
+    "/assignment_submissions/{submissionId}": {
+      "schema": { "$ref": "#/entities/AssignmentSubmission" },
+      "description": "Immutable student assignment submissions (PF / ICT Drive links)."
     },
     "/presentations/{presentationId}": {
       "schema": { "$ref": "#/entities/PresentationItem" },
