@@ -1057,6 +1057,7 @@ async function startServer() {
       return;
     }
 
+    const submissionMode = req.body?.submissionMode === 'manual' ? 'manual' : 'online';
     const item = {
       id: crypto.randomUUID(),
       semesterNumber: subject.semesterNumber,
@@ -1065,6 +1066,7 @@ async function startServer() {
       description,
       dueDate,
       totalMarks,
+      submissionMode: submissionMode as 'online' | 'manual',
       createdAt: new Date().toISOString(),
     };
     db.assignments.unshift(item);

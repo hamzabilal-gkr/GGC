@@ -26,6 +26,7 @@ import type {
   AdminDashboardPayload,
   AssignmentItem,
   AssignmentSubmission,
+  AssignmentSubmissionMode,
   AssignmentSubmissionSubject,
   AttendanceRecord,
   AttendanceSheetConfig,
@@ -429,6 +430,7 @@ function mapAssignment(data: DocumentData): AssignmentItem {
     description: String(data.description || ''),
     dueDate: String(data.dueDate || ''),
     totalMarks: Number(data.totalMarks || 0),
+    submissionMode: data.submissionMode === 'manual' ? 'manual' : 'online',
     createdAt: toIsoString(data.createdAt),
   };
 }
@@ -1401,9 +1403,17 @@ export async function deleteMarksRecord(actor: AuthSessionUser, id: string): Pro
 export async function createAssignmentRecord(
   actor: AuthSessionUser,
   subject: Subject,
-  input: { title: string; dueDate: string; totalMarks: number; description: string },
+  input: {
+    title: string;
+    dueDate: string;
+    totalMarks: number;
+    description: string;
+    submissionMode: AssignmentSubmissionMode;
+  },
 ): Promise<void> {
   const id = makeId('ass');
+  const submissionMode: AssignmentSubmissionMode =
+    input.submissionMode === 'manual' ? 'manual' : 'online';
   try {
     await setDoc(doc(db, 'assignments', id), {
       id,
@@ -1413,10 +1423,16 @@ export async function createAssignmentRecord(
       description: clampStr(input.description, 2000),
       dueDate: clampStr(input.dueDate, 32),
       totalMarks: clampNum(input.totalMarks, 0, 500),
+      submissionMode,
       audience: 'bscs_portal',
       createdAt: serverTimestamp(),
     });
-    await writeAuditLog(actor, 'CREATE_ASSIGNMENT', 'assignment', clampStr(input.title, 200));
+    await writeAuditLog(
+      actor,
+      'CREATE_ASSIGNMENT',
+      'assignment',
+      `${clampStr(input.title, 180)} (${submissionMode})`,
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `assignments/${id}`);
   }

@@ -255,7 +255,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'semesterNumber', 'subjectId', 'title', 'description',
-          'dueDate', 'totalMarks', 'audience', 'createdAt'
+          'dueDate', 'totalMarks', 'submissionMode', 'audience', 'createdAt'
         ])
         && data.id == docId
         && isValidId(data.id)
@@ -265,6 +265,7 @@ service cloud.firestore {
         && isStringBounded(data.description, 2000)
         && isStringBounded(data.dueDate, 32)
         && isNumBounded(data.totalMarks, 0, 500)
+        && (!('submissionMode' in data) || data.submissionMode in ['online', 'manual'])
         && data.audience == 'bscs_portal'
         && data.createdAt is timestamp;
     }
@@ -580,7 +581,7 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'semesterNumber', 'subjectId', 'title', 'description', 'dueDate', 'totalMarks'
+          'semesterNumber', 'subjectId', 'title', 'description', 'dueDate', 'totalMarks', 'submissionMode'
         ]);
       allow delete: if isAdmin() && isValidId(assignmentId);
     }

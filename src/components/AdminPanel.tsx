@@ -43,6 +43,7 @@ import {
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 import type {
   AdminDashboardPayload,
+  AssignmentSubmissionMode,
   AuthSessionUser,
   NoticeCategory,
   PublicSiteContent,
@@ -218,6 +219,7 @@ export function AdminPanel({
   const [assDue, setAssDue] = useState('');
   const [assMarks, setAssMarks] = useState(10);
   const [assDesc, setAssDesc] = useState('');
+  const [assSubmissionMode, setAssSubmissionMode] = useState<AssignmentSubmissionMode>('online');
   const [submissionFilter, setSubmissionFilter] = useState<'all' | 'PF' | 'ICT'>('all');
 
   const [presSubjectId, setPresSubjectId] = useState('');
@@ -591,10 +593,12 @@ export function AdminPanel({
         dueDate: assDue,
         totalMarks: assMarks,
         description: assDesc,
+        submissionMode: assSubmissionMode,
       });
       setAssTitle('');
       setAssDue('');
       setAssDesc('');
+      setAssSubmissionMode('online');
       flashSuccess('Assignment published.');
       await loadDashboard();
     } catch (err) {
@@ -1470,7 +1474,7 @@ export function AdminPanel({
                       Add Assignment
                     </h2>
                     <p className="text-[11px] text-[#4C6858]">
-                      Submission closes automatically after the due date. Delete assignments manually when needed.
+                      Choose Online to show a Submit button to students (auto-closes after due date), or Handwritten / Physical for announcements only.
                     </p>
                     <select
                       required
@@ -1510,6 +1514,35 @@ export function AdminPanel({
                         className="w-24 px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
                       />
                     </div>
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold text-[#17281F]">Submission Type</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setAssSubmissionMode('online')}
+                          aria-pressed={assSubmissionMode === 'online'}
+                          className={`px-3 py-2 rounded-md border text-xs font-semibold text-left transition-colors ${
+                            assSubmissionMode === 'online'
+                              ? 'border-[#174D32] bg-[#EAF2EC] text-[#174D32]'
+                              : 'border-[#D3E0D6] bg-white text-[#4C6858] hover:bg-[#F8F7F0]'
+                          }`}
+                        >
+                          Online (Drive Link)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setAssSubmissionMode('manual')}
+                          aria-pressed={assSubmissionMode === 'manual'}
+                          className={`px-3 py-2 rounded-md border text-xs font-semibold text-left transition-colors ${
+                            assSubmissionMode === 'manual'
+                              ? 'border-[#A66F52] bg-[#FBF4EF] text-[#7D4F36]'
+                              : 'border-[#D3E0D6] bg-white text-[#4C6858] hover:bg-[#F8F7F0]'
+                          }`}
+                        >
+                          Handwritten / Physical
+                        </button>
+                      </div>
+                    </div>
                     <textarea
                       rows={2}
                       value={assDesc}
@@ -1532,11 +1565,24 @@ export function AdminPanel({
                     {data.assignments.map((a) => (
                       <div
                         key={a.id}
-                        className="py-2 border-b border-[#EAF2EC] flex items-center justify-between text-xs"
+                        className="py-2 border-b border-[#EAF2EC] flex items-center justify-between gap-2 text-xs"
                       >
-                        <div>
+                        <div className="space-y-0.5">
                           <p className="font-semibold text-[#17281F]">{a.title}</p>
-                          <p className="text-[#4C6858]">Due {a.dueDate}</p>
+                          <p className="text-[#4C6858]">
+                            Due {a.dueDate} ·{' '}
+                            <span
+                              className={
+                                a.submissionMode === 'manual'
+                                  ? 'text-[#7D4F36] font-semibold'
+                                  : 'text-[#174D32] font-semibold'
+                              }
+                            >
+                              {a.submissionMode === 'manual'
+                                ? 'Handwritten (Physical)'
+                                : 'Online Submission'}
+                            </span>
+                          </p>
                         </div>
                         <button
                           type="button"
@@ -1546,7 +1592,7 @@ export function AdminPanel({
                               onConfirm: () => deleteAssignmentRecord(user, a.id, a.title),
                             })
                           }
-                          className="text-red-700 font-semibold hover:underline"
+                          className="text-red-700 font-semibold hover:underline shrink-0"
                         >
                           Delete
                         </button>

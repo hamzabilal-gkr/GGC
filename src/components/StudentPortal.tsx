@@ -176,13 +176,15 @@ export function StudentPortal({
     setSubmitError('');
     setSubmitSuccess('');
 
-    const activeList = dashboard.assignments.filter((a) => !isDateExpired(a.dueDate));
+    const activeList = dashboard.assignments.filter(
+      (a) => a.submissionMode !== 'manual' && !isDateExpired(a.dueDate),
+    );
     const target = selectedAssignmentId
       ? activeList.find((a) => a.id === selectedAssignmentId)
       : activeList[0];
 
     if (!target) {
-      setSubmitError('Submission closed — the due date for this assignment has passed.');
+      setSubmitError('Online submission is not available for this assignment.');
       return;
     }
 
@@ -835,14 +837,18 @@ export function StudentPortal({
               const targetAssignment = selectedAssignmentId
                 ? dashboard.assignments.find((a) => a.id === selectedAssignmentId) || null
                 : null;
-              const targetOpen = targetAssignment ? !isDateExpired(targetAssignment.dueDate) : false;
+              const targetOpen = targetAssignment
+                ? targetAssignment.submissionMode !== 'manual' && !isDateExpired(targetAssignment.dueDate)
+                : false;
               const targetIsResubmit = targetAssignment
                 ? Boolean(submittedMap[targetAssignment.id])
                 : false;
 
               const openSubmissionFor = (assignmentId: string, subjectId?: string) => {
                 const chosen = dashboard.assignments.find((a) => a.id === assignmentId);
-                if (!chosen || isDateExpired(chosen.dueDate)) return;
+                if (!chosen || chosen.submissionMode === 'manual' || isDateExpired(chosen.dueDate)) {
+                  return;
+                }
                 const previous = submittedMap[assignmentId];
                 setSelectedAssignmentId(assignmentId);
                 if (previous) {
@@ -875,8 +881,9 @@ export function StudentPortal({
                       Course Assignments
                     </h2>
                     <p className="text-xs text-[#4C6858]">
-                      Click &ldquo;Submit Assignment&rdquo; next to an open assignment before its due
-                      date. Submissions close automatically after the deadline.
+                      Online assignments show a &ldquo;Submit Assignment&rdquo; button until the due
+                      date. Handwritten / physical assignments are posted for announcement only and
+                      must be submitted in class.
                     </p>
                   </div>
 
@@ -1026,6 +1033,7 @@ export function StudentPortal({
                   ) : (
                     <div className="divide-y divide-[#EAF2EC]">
                       {dashboard.assignments.map((item) => {
+                        const isManual = item.submissionMode === 'manual';
                         const expired = isDateExpired(item.dueDate);
                         const prevSub = submittedMap[item.id];
                         return (
@@ -1036,11 +1044,11 @@ export function StudentPortal({
                               </span>
                               <span
                                 className={`font-mono tabular-nums ${
-                                  expired ? 'text-red-700 font-semibold' : ''
+                                  !isManual && expired ? 'text-red-700 font-semibold' : ''
                                 }`}
                               >
                                 Due: {item.dueDate}
-                                {expired ? ' (Closed)' : ''} · {item.totalMarks} Marks
+                                {!isManual && expired ? ' (Closed)' : ''} · {item.totalMarks} Marks
                               </span>
                             </div>
                             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
@@ -1053,7 +1061,12 @@ export function StudentPortal({
                                 </p>
                               </div>
                               <div className="flex flex-wrap items-center gap-2 shrink-0">
-                                {expired ? (
+                                {isManual ? (
+                                  <span className="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-[#FBF4EF] border border-[#A66F52]/40 text-[#7D4F36] text-xs font-semibold whitespace-nowrap">
+                                    <FileText className="w-3.5 h-3.5" aria-hidden="true" />
+                                    <span>Handwritten · Submit in Class</span>
+                                  </span>
+                                ) : expired ? (
                                   <>
                                     {prevSub && (
                                       <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#EAF2EC] text-[#174D32] text-xs font-semibold whitespace-nowrap">

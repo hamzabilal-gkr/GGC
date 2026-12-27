@@ -142,6 +142,8 @@ export interface MarksRecord {
   updatedAt: string;
 }
 
+export type AssignmentSubmissionMode = 'online' | 'manual';
+
 export interface AssignmentItem {
   id: string;
   semesterNumber: number;
@@ -150,6 +152,7 @@ export interface AssignmentItem {
   description: string;
   dueDate: string;
   totalMarks: number;
+  submissionMode: AssignmentSubmissionMode;
   createdAt: string;
 }
 
