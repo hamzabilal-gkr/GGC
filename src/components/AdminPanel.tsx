@@ -1469,6 +1469,9 @@ export function AdminPanel({
                     <h2 className="font-serif text-lg font-bold text-[#174D32]">
                       Add Assignment
                     </h2>
+                    <p className="text-[11px] text-[#4C6858]">
+                      Submission closes automatically after the due date. Delete assignments manually when needed.
+                    </p>
                     <select
                       required
                       value={assSubjectId}
@@ -1560,6 +1563,9 @@ export function AdminPanel({
                     <h2 className="font-serif text-lg font-bold text-[#174D32]">
                       Add Presentation Record
                     </h2>
+                    <p className="text-[11px] text-[#4C6858]">
+                      Automatically deleted after the scheduled date passes.
+                    </p>
                     <select
                       required
                       value={presSubjectId}

@@ -94,6 +94,26 @@ export function compareRollNumbers(a: string, b: string): number {
   return a.trim().localeCompare(b.trim(), undefined, { numeric: true, sensitivity: 'base' });
 }
 
+function getLocalTodayKey(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function isDateExpired(dateStr: string | undefined | null): boolean {
+  const raw = String(dateStr || '').trim();
+  if (!raw) return false;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+    return raw < getLocalTodayKey();
+  }
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return false;
+  const key = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, '0')}-${String(parsed.getDate()).padStart(2, '0')}`;
+  return key < getLocalTodayKey();
+}
+
 function dedupeById<T extends { id: string }>(items: T[]): T[] {
   const map = new Map<string, T>();
   for (const item of items) map.set(item.id, item);
@@ -621,7 +641,6 @@ export async function loadStudentPortalDashboard(
       semSnap,
       subSnap,
       assignmentsSnap,
-      assignmentSubmissionsSnap,
       presentationsSnap,
       materialsSnap,
       classNoticesSnap,
@@ -631,7 +650,6 @@ export async function loadStudentPortalDashboard(
       getDocs(query(collection(db, 'semesters'), limit(20))),
       getDocs(query(collection(db, 'subjects'), limit(100))),
       getDocs(query(collection(db, 'assignments'), where('audience', '==', 'bscs_portal'), limit(100))),
-      getDocs(query(collection(db, 'assignment_submissions'), limit(200))),
       getDocs(query(collection(db, 'presentations'), where('audience', '==', 'bscs_portal'), limit(100))),
       getDocs(query(collection(db, 'materials'), where('audience', '==', 'bscs_portal'), limit(100))),
       getDocs(query(collection(db, 'notices'), where('audience', '==', 'bscs_portal'), limit(100))),
@@ -683,12 +701,11 @@ export async function loadStudentPortalDashboard(
       assignmentsSnap.docs.map((d) => mapAssignment(d.data())),
       (a) => a.createdAt,
     );
-    const assignmentSubmissions = sortByDateDesc(
-      assignmentSubmissionsSnap.docs.map((d) => mapAssignmentSubmission(d.data())),
-      (s) => s.createdAt,
-    );
+    const assignmentSubmissions: AssignmentSubmission[] = [];
     const presentations = sortByDateDesc(
-      presentationsSnap.docs.map((d) => mapPresentation(d.data())),
+      presentationsSnap.docs
+        .map((d) => mapPresentation(d.data()))
+        .filter((p) => !isDateExpired(p.scheduledDate)),
       (p) => p.createdAt,
     );
     const materials = sortByDateDesc(
@@ -881,6 +898,30 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
       recordsMode: 'pin_or_consent',
     };
 
+    // Automatically delete expired presentations after their scheduled date (assignments stay until manually deleted)
+    const activePresentationDocs = [];
+    let cleanupBatch = writeBatch(db);
+    let cleanupCount = 0;
+    const flushCleanupBatch = async () => {
+      if (cleanupCount > 0) {
+        await cleanupBatch.commit();
+        cleanupBatch = writeBatch(db);
+        cleanupCount = 0;
+      }
+    };
+
+    for (const d of presSnap.docs) {
+      const p = d.data();
+      if (isDateExpired(String(p.scheduledDate || ''))) {
+        cleanupBatch.delete(d.ref);
+        cleanupCount += 1;
+        if (cleanupCount >= 400) await flushCleanupBatch();
+      } else {
+        activePresentationDocs.push(p);
+      }
+    }
+    await flushCleanupBatch();
+
     return {
       siteContent: siteSnap.exists()
         ? mapSiteConfig(siteSnap.data())
@@ -902,7 +943,7 @@ export async function loadAdminDashboard(): Promise<AdminDashboardPayload> {
         (s) => s.createdAt,
       ),
       presentations: sortByDateDesc(
-        presSnap.docs.map((d) => mapPresentation(d.data())),
+        activePresentationDocs.map((p) => mapPresentation(p)),
         (p) => p.createdAt,
       ),
       materials: sortByDateDesc(

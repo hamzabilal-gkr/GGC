@@ -585,10 +585,10 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(assignmentId);
     }
 
-    // Student Assignment Submissions (Portal users create immutable records, Admin deletes)
+    // Student Assignment Submissions (Portal users submit privately; ONLY Admin can read/list/delete)
     match /assignment_submissions/{submissionId} {
-      allow get: if isValidId(submissionId) && (isAdmin() || isPortalMember());
-      allow list: if isAdmin() || isPortalMember();
+      allow get: if isValidId(submissionId) && isAdmin();
+      allow list: if isAdmin();
       allow create: if (isAdmin() || isPortalMember())
         && isValidId(submissionId)
         && isValidAssignmentSubmission(incoming(), submissionId)

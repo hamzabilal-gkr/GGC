@@ -25,11 +25,23 @@ export function Footer({ siteContent }: FooterProps) {
           </div>
         </div>
 
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-[#C8DDD0]">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-[#C8DDD0]">
           <p className="text-[10px] leading-[17px]">
             © {new Date().getFullYear()} {siteContent.collegeName}. Affiliated with University of Gujrat (UOG).
           </p>
-          <p className="text-[10px] leading-[16px]">BS Computer Science Department · Academic Portal</p>
+          <p className="text-[10px] leading-[16px] flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span>BS Computer Science Department · Academic Portal</span>
+            <span className="hidden sm:inline text-[#4C7C60]" aria-hidden="true">|</span>
+            <span>
+              Built by{' '}
+              <a
+                href="mailto:hamzabilal.gkr@gmail.com"
+                className="text-white hover:text-[#E6EFE9] underline underline-offset-2 transition-colors"
+              >
+                hamzabilal.gkr@gmail.com
+              </a>
+            </span>
+          </p>
         </div>
       </div>
     </footer>

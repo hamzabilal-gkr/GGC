@@ -20,6 +20,7 @@ import {
 import { formatBytes, formatDate } from '../lib/api.ts';
 import {
   downloadStudyMaterial,
+  isDateExpired,
   loadStudentPortalDashboard,
   signInStudentWithPasscode,
   submitStudentAssignment,
@@ -41,6 +42,37 @@ type PortalTab =
   | 'presentations'
   | 'materials'
   | 'announcements';
+
+const SUBMITTED_STORAGE_KEY = 'ggc_submitted_assignments_v1';
+
+interface LocalSubmissionRecord {
+  rollNumber: string;
+  studentName: string;
+  subject: AssignmentSubmissionSubject;
+  submittedAt: string;
+}
+
+type LocalSubmissionMap = Record<string, LocalSubmissionRecord>;
+
+function readLocalSubmissions(): LocalSubmissionMap {
+  try {
+    const raw = window.localStorage.getItem(SUBMITTED_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return parsed as LocalSubmissionMap;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalSubmissions(map: LocalSubmissionMap): void {
+  try {
+    window.localStorage.setItem(SUBMITTED_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota or privacy mode errors
+  }
+}
 
 interface StudentPortalProps {
   emblemImageUrl?: string;
@@ -76,7 +108,11 @@ export function StudentPortal({
   const [downloadError, setDownloadError] = useState('');
 
   // Assignment submission form state
+  const [submittedMap, setSubmittedMap] = useState<LocalSubmissionMap>(() =>
+    readLocalSubmissions(),
+  );
   const [showSubmitForm, setShowSubmitForm] = useState(false);
+  const [selectedAssignmentId, setSelectedAssignmentId] = useState<string | null>(null);
   const [subRoll, setSubRoll] = useState('');
   const [subName, setSubName] = useState('');
   const [subSubject, setSubSubject] = useState<AssignmentSubmissionSubject>('PF');
@@ -136,23 +172,52 @@ export function StudentPortal({
 
   const handleSubmitAssignment = async (e: FormEvent) => {
     e.preventDefault();
-    if (!user) return;
+    if (!user || !dashboard) return;
     setSubmitError('');
     setSubmitSuccess('');
+
+    const activeList = dashboard.assignments.filter((a) => !isDateExpired(a.dueDate));
+    const target = selectedAssignmentId
+      ? activeList.find((a) => a.id === selectedAssignmentId)
+      : activeList[0];
+
+    if (!target) {
+      setSubmitError('Submission closed — the due date for this assignment has passed.');
+      return;
+    }
+
+    const isResubmit = Boolean(submittedMap[target.id]);
+    const cleanRoll = subRoll.trim();
+    const cleanName = subName.trim();
+
     setSubmittingAssignment(true);
     try {
       await submitStudentAssignment({
-        rollNumber: subRoll,
-        studentName: subName,
+        rollNumber: cleanRoll,
+        studentName: cleanName,
         subject: subSubject,
         driveLink: subDriveLink,
       });
+      const nextMap: LocalSubmissionMap = {
+        ...submittedMap,
+        [target.id]: {
+          rollNumber: cleanRoll,
+          studentName: cleanName,
+          subject: subSubject,
+          submittedAt: new Date().toISOString(),
+        },
+      };
+      setSubmittedMap(nextMap);
+      writeLocalSubmissions(nextMap);
       setSubmitSuccess(
-        `Assignment submitted successfully for ${subName.trim()} (Roll No. ${subRoll.trim()} · ${subSubject}).`,
+        isResubmit
+          ? `Assignment resubmitted successfully for ${cleanName} (Roll No. ${cleanRoll} · ${subSubject}). Your latest link has been sent to the Admin.`
+          : `Assignment submitted successfully for ${cleanName} (Roll No. ${cleanRoll} · ${subSubject}). Only the Admin can view your submission.`,
       );
       setSubRoll('');
       setSubName('');
       setSubDriveLink('');
+      setSelectedAssignmentId(null);
       setShowSubmitForm(false);
       await loadDashboard(user);
     } catch (err) {
@@ -766,28 +831,53 @@ export function StudentPortal({
             )}
 
             {/* 4. ASSIGNMENTS */}
-            {activeTab === 'assignments' && (
+            {activeTab === 'assignments' && (() => {
+              const targetAssignment = selectedAssignmentId
+                ? dashboard.assignments.find((a) => a.id === selectedAssignmentId) || null
+                : null;
+              const targetOpen = targetAssignment ? !isDateExpired(targetAssignment.dueDate) : false;
+              const targetIsResubmit = targetAssignment
+                ? Boolean(submittedMap[targetAssignment.id])
+                : false;
+
+              const openSubmissionFor = (assignmentId: string, subjectId?: string) => {
+                const chosen = dashboard.assignments.find((a) => a.id === assignmentId);
+                if (!chosen || isDateExpired(chosen.dueDate)) return;
+                const previous = submittedMap[assignmentId];
+                setSelectedAssignmentId(assignmentId);
+                if (previous) {
+                  setSubRoll(previous.rollNumber);
+                  setSubName(previous.studentName);
+                  setSubSubject(previous.subject);
+                } else {
+                  setSubRoll('');
+                  setSubName('');
+                  if (subjectId) {
+                    const sub = dashboard.subjects.find((s) => s.id === subjectId);
+                    const text = `${sub?.code || ''} ${sub?.name || ''}`.toLowerCase();
+                    if (text.includes('ict') || text.includes('information')) {
+                      setSubSubject('ICT');
+                    } else if (text.includes('pf') || text.includes('programming')) {
+                      setSubSubject('PF');
+                    }
+                  }
+                }
+                setSubDriveLink('');
+                setSubmitError('');
+                setShowSubmitForm(true);
+              };
+
+              return (
               <div className="space-y-6">
                 <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#EAF2EC] pb-4">
-                    <div>
-                      <h2 className="font-serif text-xl font-bold text-[#174D32]">
-                        Course Assignments
-                      </h2>
-                      <p className="text-xs text-[#4C6858]">
-                        Active BSCS homework tasks, deadlines, and assignment submission.
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowSubmitForm((prev) => !prev);
-                        setSubmitError('');
-                      }}
-                      className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] text-white text-xs sm:text-sm font-semibold whitespace-nowrap shrink-0"
-                    >
-                      {showSubmitForm ? 'Close Form' : 'Submit Assignment'}
-                    </button>
+                  <div className="border-b border-[#EAF2EC] pb-4">
+                    <h2 className="font-serif text-xl font-bold text-[#174D32]">
+                      Course Assignments
+                    </h2>
+                    <p className="text-xs text-[#4C6858]">
+                      Click &ldquo;Submit Assignment&rdquo; next to an open assignment before its due
+                      date. Submissions close automatically after the deadline.
+                    </p>
                   </div>
 
                   {submitSuccess && (
@@ -803,18 +893,19 @@ export function StudentPortal({
                     </div>
                   )}
 
-                  {showSubmitForm && (
+                  {showSubmitForm && targetAssignment && targetOpen && (
                     <form
                       onSubmit={(e) => void handleSubmitAssignment(e)}
                       className="bg-[#F8F7F0] border border-[#D3E0D6] rounded-md p-5 space-y-4"
                     >
                       <div>
                         <h3 className="font-serif text-lg font-bold text-[#174D32]">
-                          Submit Your Assignment
+                          {targetIsResubmit ? 'Resubmit Assignment' : 'Submit Your Assignment'}
                         </h3>
                         <p className="text-xs text-[#4C6858]">
-                          Enter your Roll No., Name, select PF or ICT, and paste your Google Drive
-                          link.
+                          {targetIsResubmit
+                            ? `Paste the corrected Google Drive link for ${targetAssignment.title} (Due ${targetAssignment.dueDate}) · Only the Admin can view your latest submission.`
+                            : `Submitting for: ${targetAssignment.title} (Due ${targetAssignment.dueDate}) · Private (Admin Only)`}
                         </p>
                       </div>
 
@@ -906,11 +997,20 @@ export function StudentPortal({
                           disabled={submittingAssignment}
                           className="px-4 py-2 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold"
                         >
-                          {submittingAssignment ? 'Submitting...' : 'Submit Assignment'}
+                          {submittingAssignment
+                            ? targetIsResubmit
+                              ? 'Resubmitting...'
+                              : 'Submitting...'
+                            : targetIsResubmit
+                              ? 'Resubmit Assignment'
+                              : 'Submit Assignment'}
                         </button>
                         <button
                           type="button"
-                          onClick={() => setShowSubmitForm(false)}
+                          onClick={() => {
+                            setShowSubmitForm(false);
+                            setSelectedAssignmentId(null);
+                          }}
                           className="px-4 py-2 rounded-md border border-[#D3E0D6] bg-white text-[#4C6858] hover:bg-[#EAF2EC] text-sm font-semibold"
                         >
                           Cancel
@@ -925,94 +1025,85 @@ export function StudentPortal({
                     </p>
                   ) : (
                     <div className="divide-y divide-[#EAF2EC]">
-                      {dashboard.assignments.map((item) => (
-                        <article key={item.id} className="py-4 space-y-1.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4C6858]">
-                            <span className="font-semibold text-[#A66F52]">
-                              {getSubjectLabel(item.subjectId)}
-                            </span>
-                            <span className="font-mono tabular-nums">
-                              Due: {item.dueDate} · {item.totalMarks} Marks
-                            </span>
-                          </div>
-                          <h3 className="font-serif text-lg font-semibold text-[#17281F]">
-                            {item.title}
-                          </h3>
-                          <p className="text-sm text-[#2D4437] leading-relaxed">
-                            {item.description}
-                          </p>
-                        </article>
-                      ))}
-                    </div>
-                  )}
-                </section>
-
-                <section className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4">
-                  <div className="border-b border-[#EAF2EC] pb-3">
-                    <h3 className="font-serif text-lg font-bold text-[#174D32]">
-                      Submitted Assignments ({dashboard.assignmentSubmissions.length})
-                    </h3>
-                    <p className="text-xs text-[#4C6858]">
-                      Assignments submitted by students with their Google Drive links.
-                    </p>
-                  </div>
-
-                  {dashboard.assignmentSubmissions.length === 0 ? (
-                    <p className="text-sm text-[#4C6858] py-2">
-                      No assignments submitted yet. Click &ldquo;Submit Assignment&rdquo; above to
-                      submit yours.
-                    </p>
-                  ) : (
-                    <div className="overflow-x-auto">
-                      <table className="w-full text-left border-collapse text-sm">
-                        <thead>
-                          <tr className="border-b border-[#D3E0D6] text-xs text-[#4C6858]">
-                            <th className="py-2 pr-3 font-semibold">Roll No.</th>
-                            <th className="py-2 pr-3 font-semibold">Name</th>
-                            <th className="py-2 pr-3 font-semibold">Subject</th>
-                            <th className="py-2 pr-3 font-semibold">Date</th>
-                            <th className="py-2 text-right font-semibold">Drive Link</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-[#EAF2EC]">
-                          {dashboard.assignmentSubmissions.map((subm) => (
-                            <tr key={subm.id}>
-                              <td className="py-2.5 pr-3 font-mono text-xs font-semibold text-[#174D32]">
-                                {subm.rollNumber}
-                              </td>
-                              <td className="py-2.5 pr-3 font-medium text-[#17281F]">
-                                {subm.studentName}
-                              </td>
-                              <td className="py-2.5 pr-3 text-xs font-semibold text-[#A66F52]">
-                                {subm.subject}
-                              </td>
-                              <td className="py-2.5 pr-3 text-xs text-[#4C6858] whitespace-nowrap">
-                                {formatDate(subm.createdAt)}
-                              </td>
-                              <td className="py-2.5 text-right whitespace-nowrap">
-                                {subm.driveLink ? (
-                                  <a
-                                    href={subm.driveLink}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#174D32] hover:underline"
-                                  >
-                                    <span>Open Link</span>
-                                    <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                                  </a>
+                      {dashboard.assignments.map((item) => {
+                        const expired = isDateExpired(item.dueDate);
+                        const prevSub = submittedMap[item.id];
+                        return (
+                          <article key={item.id} className="py-4 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4C6858]">
+                              <span className="font-semibold text-[#A66F52]">
+                                {getSubjectLabel(item.subjectId)}
+                              </span>
+                              <span
+                                className={`font-mono tabular-nums ${
+                                  expired ? 'text-red-700 font-semibold' : ''
+                                }`}
+                              >
+                                Due: {item.dueDate}
+                                {expired ? ' (Closed)' : ''} · {item.totalMarks} Marks
+                              </span>
+                            </div>
+                            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                              <div className="space-y-1">
+                                <h3 className="font-serif text-lg font-semibold text-[#17281F]">
+                                  {item.title}
+                                </h3>
+                                <p className="text-sm text-[#2D4437] leading-relaxed">
+                                  {item.description}
+                                </p>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                {expired ? (
+                                  <>
+                                    {prevSub && (
+                                      <span className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md bg-[#EAF2EC] text-[#174D32] text-xs font-semibold whitespace-nowrap">
+                                        <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Submitted</span>
+                                      </span>
+                                    )}
+                                    <button
+                                      type="button"
+                                      disabled
+                                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-[#E5E9E6] text-[#5C6B62] text-xs font-semibold whitespace-nowrap shrink-0 cursor-not-allowed"
+                                    >
+                                      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>Submission Closed</span>
+                                    </button>
+                                  </>
+                                ) : prevSub ? (
+                                  <>
+                                    <span className="inline-flex items-center gap-1 px-3 py-2 rounded-md bg-[#EAF2EC] border border-[#236641]/30 text-[#174D32] text-xs font-semibold whitespace-nowrap">
+                                      <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                      <span>Submitted</span>
+                                    </span>
+                                    <button
+                                      type="button"
+                                      onClick={() => openSubmissionFor(item.id, item.subjectId)}
+                                      className="px-3.5 py-2 rounded-md border border-[#174D32] text-[#174D32] hover:bg-[#EAF2EC] text-xs font-semibold whitespace-nowrap shrink-0"
+                                    >
+                                      Resubmit
+                                    </button>
+                                  </>
                                 ) : (
-                                  <span className="text-xs text-[#6B7E72]">—</span>
+                                  <button
+                                    type="button"
+                                    onClick={() => openSubmissionFor(item.id, item.subjectId)}
+                                    className="px-3.5 py-2 rounded-md border border-[#174D32] text-[#174D32] hover:bg-[#EAF2EC] text-xs font-semibold whitespace-nowrap shrink-0"
+                                  >
+                                    Submit Assignment
+                                  </button>
                                 )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                              </div>
+                            </div>
+                          </article>
+                        );
+                      })}
                     </div>
                   )}
                 </section>
               </div>
-            )}
+              );
+            })()}
 
             {/* 5. PRESENTATIONS */}
             {activeTab === 'presentations' && (
@@ -1022,17 +1113,19 @@ export function StudentPortal({
                     Class Presentations
                   </h2>
                   <p className="text-xs text-[#4C6858]">
-                    Scheduled topics, student/group assignments, and presentation dates.
+                    Scheduled topics and presentation dates (removed automatically after the date passes).
                   </p>
                 </div>
 
-                {dashboard.presentations.length === 0 ? (
+                {dashboard.presentations.filter((p) => !isDateExpired(p.scheduledDate)).length === 0 ? (
                   <p className="text-sm text-[#4C6858] py-4">
-                    No presentations have been scheduled yet.
+                    No upcoming presentations are scheduled right now.
                   </p>
                 ) : (
                   <div className="divide-y divide-[#EAF2EC]">
-                    {dashboard.presentations.map((pres) => (
+                    {dashboard.presentations
+                      .filter((p) => !isDateExpired(p.scheduledDate))
+                      .map((pres) => (
                       <article key={pres.id} className="py-4 space-y-1.5">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#4C6858]">
                           <span className="font-semibold text-[#A66F52]">
