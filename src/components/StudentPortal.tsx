@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import {
   Award,
   BookOpen,
+  Calculator,
   Calendar,
   CheckCircle2,
   ChevronLeft,
@@ -26,6 +27,7 @@ import {
   submitStudentAssignment,
 } from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
+import { GpaCalculator } from './GpaCalculator.tsx';
 import type {
   AssignmentSubmissionSubject,
   AuthSessionUser,
@@ -38,6 +40,7 @@ type PortalTab =
   | 'directory'
   | 'attendance'
   | 'marks'
+  | 'gpa'
   | 'assignments'
   | 'presentations'
   | 'materials'
@@ -313,6 +316,7 @@ export function StudentPortal({
     { id: 'directory', label: 'Student Directory', icon: Users },
     { id: 'attendance', label: 'Attendance', icon: CheckCircle2 },
     { id: 'marks', label: 'Marks & Results', icon: Award },
+    { id: 'gpa', label: 'GPA Calculator', icon: Calculator },
     { id: 'assignments', label: 'Assignments', icon: ClipboardList },
     { id: 'presentations', label: 'Presentations', icon: Presentation },
     { id: 'materials', label: 'Study Materials', icon: FileText },
@@ -831,6 +835,9 @@ export function StudentPortal({
                 )}
               </div>
             )}
+
+            {/* GPA CALCULATOR (UOG STANDARD) */}
+            {activeTab === 'gpa' && <GpaCalculator subjects={dashboard.subjects} />}
 
             {/* 4. ASSIGNMENTS */}
             {activeTab === 'assignments' && (() => {
