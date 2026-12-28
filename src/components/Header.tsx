@@ -1,3 +1,4 @@
+import { resolveAssetUrl } from '../lib/api.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 
 export type AppRoute =
@@ -68,6 +69,23 @@ export function Header({ currentRoute, onNavigate, emblemImageUrl }: HeaderProps
           >
             Student Portal
           </button>
+
+          <a
+            href="https://www.uog.edu.pk/"
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label="University of Gujrat Official Website"
+            title="University of Gujrat (UOG)"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full overflow-hidden hover:opacity-90 transition-opacity duration-150 shrink-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#174D32]"
+          >
+            <img
+              src={resolveAssetUrl('/assets/aistudio/card_uog_1667423b.jpg')}
+              alt="University of Gujrat (UOG)"
+              width={36}
+              height={36}
+              className="w-9 h-9 rounded-full object-cover scale-[1.04]"
+            />
+          </a>
 
           <a
             href="https://www.facebook.com/profile.php?id=61565505551279"

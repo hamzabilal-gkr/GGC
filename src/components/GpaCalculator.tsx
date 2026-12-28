@@ -274,14 +274,14 @@ export function GpaCalculator({ subjects = [] }: GpaCalculatorProps) {
           <div
             role="tablist"
             aria-label="Calculator Mode"
-            className="inline-flex rounded-md border border-[#D3E0D6] bg-[#F8F7F0] p-1 shrink-0"
+            className="grid grid-cols-1 min-[420px]:grid-cols-2 sm:inline-flex sm:flex-nowrap w-full sm:w-auto gap-1 rounded-md border border-[#D3E0D6] bg-[#F8F7F0] p-1 max-w-full overflow-hidden shrink-0"
           >
             <button
               type="button"
               role="tab"
               aria-selected={mode === 'sgpa'}
               onClick={() => setMode('sgpa')}
-              className={`px-3 py-1.5 rounded text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`w-full sm:w-auto inline-flex items-center justify-center px-3 py-2 sm:py-1.5 rounded text-xs font-semibold leading-tight text-center transition-colors sm:whitespace-nowrap ${
                 mode === 'sgpa'
                   ? 'bg-[#174D32] text-white'
                   : 'text-[#2D4437] hover:bg-[#EAF2EC]'
@@ -294,13 +294,13 @@ export function GpaCalculator({ subjects = [] }: GpaCalculatorProps) {
               role="tab"
               aria-selected={mode === 'cgpa'}
               onClick={handleSelectCgpa}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 sm:py-1.5 rounded text-xs font-semibold leading-tight text-center transition-colors sm:whitespace-nowrap ${
                 mode === 'cgpa'
                   ? 'bg-[#7D4F36] text-white'
                   : 'text-[#6B7E72] bg-[#E8ECE9]/70 hover:bg-[#E1E7E3]'
               }`}
             >
-              <Lock className="w-3 h-3" aria-hidden="true" />
+              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
               <span>Cumulative GPA (CGPA)</span>
             </button>
           </div>
@@ -387,22 +387,103 @@ export function GpaCalculator({ subjects = [] }: GpaCalculatorProps) {
             </p>
           )}
 
-          {/* Subject Rows Table */}
+          {/* Subject Rows — Single View (No Horizontal Scroll) */}
           {sortedSubjects.length === 0 ? (
             <p className="text-sm text-[#4C6858] py-4">
               No subjects have been added from the Admin Panel yet.
             </p>
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs sm:text-sm min-w-[640px]">
+            <>
+              {/* Mobile / Compact View */}
+              <div className="md:hidden divide-y divide-[#EAF2EC]">
+                {sortedSubjects.map((sub, idx) => {
+                  const detail = sgpaStats.details[idx];
+                  const totalValue = totalBySubjectId[sub.id] ?? String(DEFAULT_SUBJECT_TOTAL_MARKS);
+                  return (
+                    <div key={sub.id} className="py-3.5 space-y-2.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-sm text-[#17281F] leading-snug">
+                            {sub.name}
+                          </p>
+                          <p className="text-[11px] font-mono text-[#4C6858]">{sub.code}</p>
+                        </div>
+                        <span className="inline-block px-2 py-0.5 rounded bg-[#F8F7F0] border border-[#D3E0D6] font-mono tabular-nums text-[11px] font-semibold text-[#17281F] shrink-0">
+                          {detail.creditHours} CH
+                        </span>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            min={0}
+                            max={getTotalMarksFor(sub.id)}
+                            step="0.5"
+                            value={obtainedBySubjectId[sub.id] ?? ''}
+                            onChange={(e) => handleObtainedChange(sub.id, e.target.value)}
+                            placeholder="Marks"
+                            aria-label={`${sub.name} obtained marks`}
+                            className="w-20 px-2 py-1.5 text-sm border border-[#D3E0D6] rounded-md bg-white font-mono tabular-nums focus:outline-none focus:border-[#174D32]"
+                          />
+                          <span className="text-xs font-semibold text-[#4C6858]">/</span>
+                          <input
+                            type="number"
+                            min={1}
+                            max={500}
+                            step="1"
+                            value={totalValue}
+                            onChange={(e) => handleTotalChange(sub.id, e.target.value)}
+                            placeholder="100"
+                            aria-label={`${sub.name} out of total marks`}
+                            className="w-20 px-2 py-1.5 text-sm border border-[#D3E0D6] rounded-md bg-[#F8F7F0] font-mono tabular-nums focus:outline-none focus:border-[#174D32] focus:bg-white"
+                          />
+                        </div>
+
+                        <div className="flex items-center gap-3 text-xs font-mono tabular-nums">
+                          <span>
+                            <span className="text-[#6B7E72] font-sans">Grade: </span>
+                            <strong
+                              className={
+                                detail.grade === 'F'
+                                  ? 'text-red-700'
+                                  : detail.grade
+                                    ? 'text-[#174D32]'
+                                    : 'text-[#8A9A90]'
+                              }
+                            >
+                              {detail.grade ?? '—'}
+                            </strong>
+                          </span>
+                          <span>
+                            <span className="text-[#6B7E72] font-sans">GP: </span>
+                            <span className="text-[#2D4437]">
+                              {detail.points !== null ? detail.points.toFixed(2) : '—'}
+                            </span>
+                          </span>
+                          <span>
+                            <span className="text-[#6B7E72] font-sans">QP: </span>
+                            <strong className="text-[#17281F]">
+                              {detail.qualityPoints !== null ? detail.qualityPoints.toFixed(2) : '—'}
+                            </strong>
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Desktop Table View */}
+              <table className="hidden md:table w-full text-left border-collapse text-sm">
                 <thead>
                   <tr className="border-b border-[#D3E0D6] text-xs text-[#4C6858]">
                     <th className="py-2 pr-3 font-semibold">Subject</th>
                     <th className="py-2 pr-3 font-semibold text-center w-24">Credit Hrs</th>
-                    <th className="py-2 pr-3 font-semibold w-52">Marks / Out Of</th>
+                    <th className="py-2 pr-3 font-semibold w-48">Marks / Out Of</th>
                     <th className="py-2 pr-3 font-semibold text-center w-20">Grade</th>
-                    <th className="py-2 pr-3 font-semibold text-right w-24">Grade Pt.</th>
-                    <th className="py-2 font-semibold text-right w-28">Quality Pts.</th>
+                    <th className="py-2 pr-3 font-semibold text-right w-20">Grade Pt.</th>
+                    <th className="py-2 font-semibold text-right w-24">Quality Pts.</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#EAF2EC]">
@@ -471,7 +552,7 @@ export function GpaCalculator({ subjects = [] }: GpaCalculatorProps) {
                   })}
                 </tbody>
               </table>
-            </div>
+            </>
           )}
         </div>
         )}
