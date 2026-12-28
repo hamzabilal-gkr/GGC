@@ -14,12 +14,18 @@ import {
   writeBatch,
   type DocumentData,
 } from 'firebase/firestore';
+import { deleteApp, initializeApp } from 'firebase/app';
 import {
+  getAuth,
+  inMemoryPersistence,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
+  updatePassword,
   type User,
 } from 'firebase/auth';
+import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, db, googleProvider, handleFirestoreError, OperationType } from './firebase.ts';
 import { STATIC_PUBLIC_BOOTSTRAP } from './staticFallback.ts';
 import type {
@@ -213,6 +219,44 @@ export async function signInStudentWithPasscode(accessCode: string): Promise<Aut
   } catch (error) {
     throw mapPasscodeAuthError(error, 'Student Portal');
   }
+}
+
+export async function updateStudentPortalAccessCode(
+  actor: AuthSessionUser,
+  currentCode: string,
+  newCode: string,
+): Promise<void> {
+  const cleanCurrent = currentCode.trim();
+  const cleanNew = newCode.trim();
+  if (cleanCurrent.length < 6) {
+    throw new Error('Please enter the current student access code.');
+  }
+  if (cleanNew.length < 6) {
+    throw new Error('New student access code must be at least 6 characters.');
+  }
+  if (cleanCurrent === cleanNew) {
+    throw new Error('New access code must be different from the current code.');
+  }
+
+  const tempApp = initializeApp(firebaseConfig, `student-code-updater-${Date.now()}`);
+  const tempAuth = getAuth(tempApp);
+  try {
+    await setPersistence(tempAuth, inMemoryPersistence);
+    const cred = await signInWithEmailAndPassword(tempAuth, STUDENT_LOGIN_EMAIL, cleanCurrent);
+    await updatePassword(cred.user, cleanNew);
+    await signOut(tempAuth);
+  } catch (error) {
+    throw mapPasscodeAuthError(error, 'current Student Portal');
+  } finally {
+    await deleteApp(tempApp).catch(() => undefined);
+  }
+
+  await writeAuditLog(
+    actor,
+    'UPDATE_STUDENT_ACCESS_CODE',
+    'auth',
+    'Updated shared BSCS Student Portal access code',
+  );
 }
 
 export async function signInAdminWithPasscode(passcode: string): Promise<AuthSessionUser> {

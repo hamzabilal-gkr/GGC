@@ -39,6 +39,7 @@ import {
   saveSubjectRecord,
   signInAdminWithPasscode,
   updateSemesterStatus,
+  updateStudentPortalAccessCode,
 } from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 import type {
@@ -245,6 +246,9 @@ export function AdminPanel({
 
   // Site Content Draft
   const [contentDraft, setContentDraft] = useState<PublicSiteContent | null>(null);
+  const [currentStudentCode, setCurrentStudentCode] = useState('');
+  const [newStudentCode, setNewStudentCode] = useState('');
+  const [updatingStudentCode, setUpdatingStudentCode] = useState(false);
 
   const isAdmin = user?.role === 'admin';
 
@@ -703,6 +707,22 @@ export function AdminPanel({
       onPublicDataChanged();
     } catch (err) {
       flashError(err);
+    }
+  };
+
+  const handleUpdateStudentCode = async (e: FormEvent) => {
+    e.preventDefault();
+    setUpdatingStudentCode(true);
+    try {
+      await updateStudentPortalAccessCode(user, currentStudentCode, newStudentCode);
+      setCurrentStudentCode('');
+      setNewStudentCode('');
+      flashSuccess('Student Portal access code updated successfully.');
+      await loadDashboard();
+    } catch (err) {
+      flashError(err);
+    } finally {
+      setUpdatingStudentCode(false);
     }
   };
 
@@ -2085,6 +2105,7 @@ export function AdminPanel({
 
             {/* WEBSITE CONTENT & PLACEHOLDERS */}
             {tab === 'content' && contentDraft && (
+              <div className="space-y-6">
               <form
                 onSubmit={handleSaveSiteContent}
                 className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-6"
@@ -2172,6 +2193,66 @@ export function AdminPanel({
                   Save Website Content
                 </button>
               </form>
+
+              <form
+                onSubmit={(e) => void handleUpdateStudentCode(e)}
+                className="bg-white border border-[#D3E0D6] rounded-md p-6 space-y-4"
+              >
+                <div className="border-b border-[#EAF2EC] pb-3">
+                  <h2 className="font-serif text-xl font-bold text-[#174D32]">
+                    Change Student Portal Access Code
+                  </h2>
+                  <p className="text-xs text-[#4C6858]">
+                    Update the shared access code for the BSCS Student Portal directly without sending a password-reset email. Your Admin session stays signed in.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label
+                      htmlFor="current-student-code"
+                      className="block text-xs font-semibold text-[#17281F] mb-1"
+                    >
+                      Current Access Code
+                    </label>
+                    <input
+                      id="current-student-code"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={currentStudentCode}
+                      onChange={(e) => setCurrentStudentCode(e.target.value)}
+                      placeholder="Enter current code"
+                      className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                    />
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="new-student-code"
+                      className="block text-xs font-semibold text-[#17281F] mb-1"
+                    >
+                      New Access Code
+                    </label>
+                    <input
+                      id="new-student-code"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={newStudentCode}
+                      onChange={(e) => setNewStudentCode(e.target.value)}
+                      placeholder="Enter new code (min 6 chars)"
+                      className="w-full px-3 py-2 text-sm border border-[#D3E0D6] rounded-md"
+                    />
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  disabled={updatingStudentCode}
+                  className="px-5 py-2.5 rounded-md bg-[#174D32] hover:bg-[#236641] disabled:opacity-50 text-white text-sm font-semibold"
+                >
+                  {updatingStudentCode ? 'Updating Code...' : 'Update Student Access Code'}
+                </button>
+              </form>
+              </div>
             )}
 
             {/* AUDIT LOG */}
