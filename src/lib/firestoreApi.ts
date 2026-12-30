@@ -3,8 +3,10 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
+  onSnapshot,
   query,
   serverTimestamp,
   setDoc,
@@ -206,18 +208,137 @@ function mapPasscodeAuthError(error: unknown, roleLabel: string): Error {
   return new Error(`Unable to verify ${roleLabel} code.`);
 }
 
+const STUDENT_SESSION_VERSION_KEY = 'ggc_student_session_version_v1';
+
+function getSavedStudentSessionVersion(): number | null {
+  try {
+    const raw = window.localStorage.getItem(STUDENT_SESSION_VERSION_KEY);
+    if (raw === null || raw.trim() === '') return null;
+    const n = Number(raw);
+    return Number.isFinite(n) && n >= 0 ? n : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveStudentSessionVersion(version: number): void {
+  try {
+    window.localStorage.setItem(STUDENT_SESSION_VERSION_KEY, String(Math.max(0, Math.floor(version))));
+  } catch {
+    // Ignore storage quota or privacy mode errors
+  }
+}
+
+function clearSavedStudentSessionVersion(): void {
+  try {
+    window.localStorage.removeItem(STUDENT_SESSION_VERSION_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+function parseSessionVersion(data?: DocumentData | null): number {
+  const n = Number(data?.studentSessionVersion);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
+function isStudentVersionStale(liveVersion: number): boolean {
+  if (liveVersion <= 0) return false;
+  const saved = getSavedStudentSessionVersion();
+  return saved === null || saved < liveVersion;
+}
+
+export async function checkStudentSessionVersion(): Promise<{ valid: boolean; liveVersion: number }> {
+  try {
+    const snap = await getDocFromServer(doc(db, 'config', 'portal'));
+    const liveVersion = snap.exists() ? parseSessionVersion(snap.data()) : 0;
+    return { valid: !isStudentVersionStale(liveVersion), liveVersion };
+  } catch {
+    // Fall back to regular getDoc if offline
+    try {
+      const snap = await getDoc(doc(db, 'config', 'portal'));
+      const liveVersion = snap.exists() ? parseSessionVersion(snap.data()) : 0;
+      return { valid: !isStudentVersionStale(liveVersion), liveVersion };
+    } catch {
+      return { valid: true, liveVersion: 0 };
+    }
+  }
+}
+
+let studentLoginInProgress = false;
+
+export function isStudentLoginInProgress(): boolean {
+  return studentLoginInProgress;
+}
+
+export function watchStudentSessionInvalidation(onInvalidated: () => void): () => void {
+  let triggered = false;
+  return onSnapshot(
+    doc(db, 'config', 'portal'),
+    (snap) => {
+      if (triggered || studentLoginInProgress || !snap.exists()) return;
+      const liveVersion = parseSessionVersion(snap.data());
+      if (isStudentVersionStale(liveVersion)) {
+        triggered = true;
+        clearSavedStudentSessionVersion();
+        onInvalidated();
+      }
+    },
+    () => {
+      // Ignore transient listener errors; login & refresh checks still guard sessions
+    },
+  );
+}
+
+async function bumpStudentSessionVersion(): Promise<void> {
+  const portalRef = doc(db, 'config', 'portal');
+  let snap;
+  try {
+    snap = await getDocFromServer(portalRef);
+  } catch {
+    snap = await getDoc(portalRef);
+  }
+  const prev = snap.exists() ? snap.data() : {};
+  const currentVersion = parseSessionVersion(prev);
+  const nextVersion = Math.min(1000000, currentVersion + 1);
+  await setDoc(portalRef, {
+    directoryMode:
+      prev.directoryMode === 'names_only' || prev.directoryMode === 'hidden'
+        ? prev.directoryMode
+        : 'consented_only',
+    recordsMode:
+      prev.recordsMode === 'pin_required' || prev.recordsMode === 'overview_only'
+        ? prev.recordsMode
+        : 'pin_or_consent',
+    totalEnrolledStudents: clampNum(prev.totalEnrolledStudents, 0, 100000),
+    totalMaterials: clampNum(prev.totalMaterials, 0, 100000),
+    studentSessionVersion: nextVersion,
+    updatedAt: serverTimestamp(),
+  });
+}
+
 export async function signInStudentWithPasscode(accessCode: string): Promise<AuthSessionUser> {
   const cleanCode = accessCode.trim();
   if (cleanCode.length < 6) {
     throw new Error('Please enter a valid access code (at least 6 characters).');
   }
+  studentLoginInProgress = true;
   try {
     const cred = await signInWithEmailAndPassword(auth, STUDENT_LOGIN_EMAIL, cleanCode);
     const user = await toAuthSessionUser(cred.user);
     if (!user) throw new Error('Unable to start student portal session.');
+    try {
+      const portalSnap = await getDocFromServer(doc(db, 'config', 'portal'));
+      saveStudentSessionVersion(portalSnap.exists() ? parseSessionVersion(portalSnap.data()) : 0);
+    } catch {
+      const portalSnap = await getDoc(doc(db, 'config', 'portal'));
+      saveStudentSessionVersion(portalSnap.exists() ? parseSessionVersion(portalSnap.data()) : 0);
+    }
     return user;
   } catch (error) {
     throw mapPasscodeAuthError(error, 'Student Portal');
+  } finally {
+    studentLoginInProgress = false;
   }
 }
 
@@ -251,11 +372,13 @@ export async function updateStudentPortalAccessCode(
     await deleteApp(tempApp).catch(() => undefined);
   }
 
+  await bumpStudentSessionVersion();
+
   await writeAuditLog(
     actor,
     'UPDATE_STUDENT_ACCESS_CODE',
     'auth',
-    'Updated shared BSCS Student Portal access code',
+    'Updated shared BSCS Student Portal access code and signed out all student devices',
   );
 }
 
@@ -288,6 +411,7 @@ export async function signInWithGoogle(): Promise<AuthSessionUser> {
 }
 
 export async function signOutFirebase(): Promise<void> {
+  clearSavedStudentSessionVersion();
   await signOut(auth);
 }
 
@@ -629,6 +753,7 @@ async function syncPortalCounters(
     recordsMode: current.recordsMode || 'pin_or_consent',
     totalEnrolledStudents: studentsCount,
     totalMaterials: materialsCount,
+    studentSessionVersion: parseSessionVersion(current),
     updatedAt: serverTimestamp(),
   });
 }
@@ -1027,6 +1152,7 @@ export async function updatePrivacySettings(
       recordsMode,
       totalEnrolledStudents: clampNum(prev.totalEnrolledStudents, 0, 100000),
       totalMaterials: clampNum(prev.totalMaterials, 0, 100000),
+      studentSessionVersion: parseSessionVersion(prev),
       updatedAt: serverTimestamp(),
     });
 

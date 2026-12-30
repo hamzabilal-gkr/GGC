@@ -42,6 +42,7 @@
         "recordsMode": { "type": "string", "enum": ["pin_or_consent", "pin_required", "overview_only"] },
         "totalEnrolledStudents": { "type": "number" },
         "totalMaterials": { "type": "number" },
+        "studentSessionVersion": { "type": "number" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["directoryMode", "recordsMode", "totalEnrolledStudents", "totalMaterials", "updatedAt"]

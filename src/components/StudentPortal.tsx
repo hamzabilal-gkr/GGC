@@ -25,6 +25,7 @@ import {
   loadStudentPortalDashboard,
   signInStudentWithPasscode,
   submitStudentAssignment,
+  watchStudentSessionInvalidation,
 } from '../lib/firestoreApi.ts';
 import { CollegeEmblem } from './CollegeEmblem.tsx';
 import { GpaCalculator } from './GpaCalculator.tsx';
@@ -81,6 +82,9 @@ interface StudentPortalProps {
   emblemImageUrl?: string;
   authReady: boolean;
   user: AuthSessionUser | null;
+  sessionNotice?: string;
+  onClearSessionNotice?: () => void;
+  onSessionExpired?: () => void;
   onAuthenticated: (user: AuthSessionUser) => void;
   onLogout: () => void;
   onNavigate: (route: AppRoute) => void;
@@ -90,6 +94,9 @@ export function StudentPortal({
   emblemImageUrl,
   authReady,
   user,
+  sessionNotice,
+  onClearSessionNotice,
+  onSessionExpired,
   onAuthenticated,
   onLogout,
   onNavigate,
@@ -147,9 +154,18 @@ export function StudentPortal({
     }
   }, [authReady, user]);
 
+  useEffect(() => {
+    if (!authReady || !user || user.role !== 'student' || !onSessionExpired) return;
+    const unsubscribe = watchStudentSessionInvalidation(() => {
+      onSessionExpired();
+    });
+    return () => unsubscribe();
+  }, [authReady, user, onSessionExpired]);
+
   const handleCodeLogin = async (e: FormEvent) => {
     e.preventDefault();
     setLoginError('');
+    onClearSessionNotice?.();
     setLoggingIn(true);
     try {
       const nextUser = await signInStudentWithPasscode(accessCode);
@@ -275,9 +291,9 @@ export function StudentPortal({
               />
             </div>
 
-            {loginError && (
+            {(loginError || sessionNotice) && (
               <p className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2">
-                {loginError}
+                {loginError || sessionNotice}
               </p>
             )}
 

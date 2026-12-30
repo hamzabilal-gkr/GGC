@@ -102,12 +102,14 @@ service cloud.firestore {
           'directoryMode', 'recordsMode', 'totalEnrolledStudents', 'totalMaterials', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'directoryMode', 'recordsMode', 'totalEnrolledStudents', 'totalMaterials', 'updatedAt'
+          'directoryMode', 'recordsMode', 'totalEnrolledStudents', 'totalMaterials',
+          'studentSessionVersion', 'updatedAt'
         ])
         && data.directoryMode in ['consented_only', 'names_only', 'hidden']
         && data.recordsMode in ['pin_or_consent', 'pin_required', 'overview_only']
         && isNumBounded(data.totalEnrolledStudents, 0, 100000)
         && isNumBounded(data.totalMaterials, 0, 100000)
+        && (!('studentSessionVersion' in data) || isNumBounded(data.studentSessionVersion, 0, 1000000))
         && data.updatedAt == request.time;
     }
 
@@ -425,7 +427,8 @@ service cloud.firestore {
       allow create: if isAdmin() && isValidPortalConfig(incoming());
       allow update: if isAdmin() && isValidPortalConfig(incoming())
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'directoryMode', 'recordsMode', 'totalEnrolledStudents', 'totalMaterials', 'updatedAt'
+          'directoryMode', 'recordsMode', 'totalEnrolledStudents', 'totalMaterials',
+          'studentSessionVersion', 'updatedAt'
         ]);
       allow delete: if false;
     }

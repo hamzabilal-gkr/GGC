@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState } from 'react';
 import { onAuthStateChanged } from 'firebase/auth';
 import { auth } from './lib/firebase.ts';
 import {
+  checkStudentSessionVersion,
+  isStudentLoginInProgress,
   loadPublicBootstrapFromFirestore,
   signOutFirebase,
   toAuthSessionUser,
@@ -38,6 +40,7 @@ export default function App() {
   const [publicData, setPublicData] = useState<PublicBootstrapPayload | null>(null);
   const [authReady, setAuthReady] = useState<boolean>(false);
   const [user, setUser] = useState<AuthSessionUser | null>(null);
+  const [portalSessionNotice, setPortalSessionNotice] = useState('');
   const [loadError, setLoadError] = useState('');
 
   const navigate = useCallback((nextRoute: AppRoute) => {
@@ -62,6 +65,17 @@ export default function App() {
     const unsubscribe = onAuthStateChanged(auth, async (fbUser) => {
       try {
         const sessionUser = await toAuthSessionUser(fbUser);
+        if (sessionUser && sessionUser.role === 'student' && !isStudentLoginInProgress()) {
+          const check = await checkStudentSessionVersion();
+          if (!check.valid) {
+            await signOutFirebase().catch(() => undefined);
+            setUser(null);
+            setPortalSessionNotice(
+              'The Student Portal access code was changed. Please sign in with the new access code.',
+            );
+            return;
+          }
+        }
         setUser(sessionUser);
       } catch {
         setUser(null);
@@ -79,6 +93,7 @@ export default function App() {
   }, [refreshPublicData]);
 
   const handleAuthenticated = (nextUser: AuthSessionUser) => {
+    setPortalSessionNotice('');
     setUser(nextUser);
   };
 
@@ -90,6 +105,18 @@ export default function App() {
     }
     setUser(null);
   };
+
+  const handleStudentSessionExpired = useCallback(async () => {
+    try {
+      await signOutFirebase();
+    } catch {
+      // Clear local session regardless
+    }
+    setPortalSessionNotice(
+      'The Student Portal access code was changed. Please sign in with the new access code.',
+    );
+    setUser(null);
+  }, []);
 
   if (loadError) {
     return (
@@ -143,6 +170,9 @@ export default function App() {
             emblemImageUrl={siteContent.emblemImageUrl}
             authReady={authReady}
             user={user}
+            sessionNotice={portalSessionNotice}
+            onClearSessionNotice={() => setPortalSessionNotice('')}
+            onSessionExpired={() => void handleStudentSessionExpired()}
             onAuthenticated={handleAuthenticated}
             onLogout={() => void handleLogout()}
             onNavigate={navigate}

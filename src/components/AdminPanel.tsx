@@ -717,7 +717,9 @@ export function AdminPanel({
       await updateStudentPortalAccessCode(user, currentStudentCode, newStudentCode);
       setCurrentStudentCode('');
       setNewStudentCode('');
-      flashSuccess('Student Portal access code updated successfully.');
+      flashSuccess(
+        'Student Portal access code updated. All active student devices have been signed out and must enter the new code.',
+      );
       await loadDashboard();
     } catch (err) {
       flashError(err);
